@@ -25,10 +25,16 @@ const index = (d) =>
       86400000,
   );
 const mod = (n, m) => ((n % m) + m) % m;
-const dinner = (d) =>
-  get(Number(Journal.value("meal:" + key(d))))?.id ??
-  dinners[mod(index(d), dinners.length)];
-const meals = (d) => [breakfasts[mod(index(d), breakfasts.length)], dinner(add(d, -1)), dinner(d)];
+function plannedRecipe(d, slot, read) {
+  const rotation = slot === "breakfast" ? breakfasts : dinners;
+  if (slot === "dinner") {
+    const selected = get(Number(read("meal:" + key(d))));
+    if (selected) return selected.id;
+  }
+  return rotation[mod(index(d), rotation.length)];
+}
+const dinner = (d) => plannedRecipe(d, "dinner", Journal.value);
+const meals = (d) => [plannedRecipe(d, "breakfast", Journal.value), dinner(add(d, -1)), dinner(d)];
 const week = (d) => add(d, -mod(d.getDay() + 1, 7));
 const esc = (s) =>
   String(s).replace(
@@ -561,6 +567,7 @@ async function toggleCook(slot, id, on) {
         });
     }
   } catch (error) {
+    if (error.menuChanged) await Journal.refresh().catch(() => {});
     showJournalError(error);
   } finally {
     render();

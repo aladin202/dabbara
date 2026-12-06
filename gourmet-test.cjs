@@ -712,6 +712,48 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyStaleDinner(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const first = await context.newPage();
+    await first.clock.setFixedTime(stamp);
+    await first.goto(url);
+    await first.locator(".meal").first().waitFor();
+    const oldDinner = await first.locator(".meal h2").last().innerText();
+    await first.evaluate(async () => {
+      for (const [ingredient, quantity] of get(16).ingredients)
+        await Journal.commit("recount", key(date), { ingredient, quantity });
+    });
+    const second = await context.newPage();
+    await second.clock.setFixedTime(stamp);
+    await second.goto(url);
+    await second.locator(".change-dinner").click();
+    await second.waitForFunction(() => dinner(date) === 13);
+    await first.waitForFunction(() => dinner(date) === 13);
+    // A previously rendered card can still be clicked before the next redraw.
+    assert.equal(await first.locator(".meal h2").last().innerText(), oldDinner);
+    const before = await first.evaluate(() => Journal.exportData());
+    await first.locator('[data-slot="dinner"]').click();
+    await first.waitForFunction((old) => [...document.querySelectorAll(".meal h2")].at(-1)?.textContent !== old, oldDinner);
+    assert(!(await first.locator('[data-slot="dinner"]').isChecked()));
+    assert.equal(await first.evaluate(() => Journal.exportData()), before);
+    assert.match(await first.locator("#journal-status").innerText(), /repas a changé/i);
+
+    // V3 archives created before the guard may contain exactly this old sequence.
+    const replayed = await first.evaluate((before) => {
+      const archive = JSON.parse(before);
+      archive.commands.push({ id: "ancien-repas", type: "prepare", day: key(date), recordedAt: Date.now(),
+        data: { slot: "dinner", recipeId: 16, revision: get(16).ingredientRevision, confirmedShortage: [] } });
+      return Journal.readArchive(JSON.stringify(archive)).candidate.events.at(-1).data.recipeId;
+    }, before);
+    assert.equal(replayed, 16);
+    console.log("Stale dinner: cross-tab confirmation rejected with no stock movement; V3 replay preserved");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyJournal(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -805,6 +847,7 @@ async function verifyJournal(browser, url) {
     assert.equal(result.fractional, "0.4");
     assert(result.recountRejected);
 
+    await page.evaluate(() => Journal.commit("preference", "2026-12-06", { name: "meal:2026-12-06", value: "13" }));
     const preview = await page.evaluate(() => get(13).ingredients.map(([item, amount]) =>
       [item, Math.max(0, amount - Number(Journal.value("stock:" + item) ?? 0))])
       .filter(([, amount]) => amount > 0));
@@ -1267,6 +1310,7 @@ async function verifyNavigation(browser, url) {
         "Mobile screenshots and overflow checks passed at " + width + " px",
       );
     }
+    await verifyStaleDinner(browser, server.url);
     await verifyJournal(browser, server.url);
     await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);

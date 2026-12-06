@@ -81,7 +81,7 @@ const Journal = (() => {
     return delta;
   }
 
-  function apply(state, command) {
+  function apply(state, command, replay = false) {
     const { id, type, day, recordedAt, data } = command;
     requireRule(nonempty(id) && id.length <= 120 && !Object.hasOwn(Object.prototype, id) && Number.isFinite(recordedAt));
     checkedDate(day);
@@ -126,6 +126,11 @@ const Journal = (() => {
         requireRule(["breakfast", "dinner"].includes(data.slot));
         const name = slotKey(day, data.slot);
         requireRule(!Object.hasOwn(state.values, name), "Ce repas a déjà été confirmé.");
+        if (!replay && plannedRecipe(parseDate(day), data.slot, (key) => state.values[key] ?? null) !== data.recipeId) {
+          const error = new Error("Le repas a changé. Vérifiez la nouvelle carte avant de confirmer.");
+          error.menuChanged = true;
+          throw error;
+        }
         const recipe = catalog.get(data.recipeId);
         requireRule(recipe && Number.isSafeInteger(data.revision) && data.revision > 0);
         const planned = RecipeCatalog.quantitiesForRevision(recipe, data.revision);
@@ -337,7 +342,8 @@ const Journal = (() => {
     if (data?.format !== format) return { legacy: Backup.read(text) };
     requireRule(data.version === 3 && data.opening && Array.isArray(data.commands), "Sauvegarde du journal invalide.");
     const candidate = initial(data.opening, {});
-    for (const command of data.commands) apply(candidate, command);
+    // Archived commands describe completed events, including those saved before the menu guard.
+    for (const command of data.commands) apply(candidate, command, true);
     requireRule(candidate.events.length === data.commands.length, "Identifiants dupliqués dans la sauvegarde.");
     return { candidate };
   }

@@ -213,6 +213,20 @@ article,
 }
 .date-bar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.menu-dates,
+.week-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.week-label {
+  margin: 0 0 6px;
+}
+.context-back {
   margin-bottom: 8px;
 }
 .summary {

@@ -9,7 +9,7 @@ const { chromium } = require("playwright");
 const screenshots = process.env.SCREENSHOTS;
 const baseline = process.env.BASELINE;
 const migrations = Object.fromEntries(
-  [4, 5, 6].map((version) => [version, process.env["PWA_V" + version]]),
+  [4, 5, 6, 7].map((version) => [version, process.env["PWA_V" + version]]),
 );
 const widths = [360, 390, 430];
 const stamp = new Date("2026-12-06T12:00:00Z");
@@ -150,7 +150,13 @@ async function verifyUpdate(browser, server, version, previous) {
   const context = await makeContext(browser, 390);
   let page = await context.newPage();
   try {
-    const oldCache = "dabbara-v" + version;
+    let oldCache = "dabbara-v" + version;
+    if (version === "7") {
+      const worker = await fs.readFile(path.join(previous, "sw.js"), "utf8");
+      const release = worker.match(/const RELEASE = "([^"]+)"/);
+      assert(release, "V7 baseline must include a release fingerprint");
+      oldCache += "-" + release[1];
+    }
     server.setRoot(path.resolve(previous));
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
@@ -690,6 +696,82 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyNavigation(browser, url) {
+  const context = await makeContext(browser, 390);
+  const page = await context.newPage();
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    await page.clock.install({ time: stamp });
+    await page.goto(url + "/manifest.json");
+    await page.goto(url);
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    const menu = page.getByLabel("Date du menu");
+    assert.match(await page.locator(".menu-dates").innerText(), /06\/12\/2026/);
+    await menu.fill("2026-12-31");
+
+    await go(page, "Planning");
+    await page.locator('[data-week="7"]').click();
+    await page.locator('[data-date="2026-12-15"]').click();
+    assert.match(await page.locator(".week-label").innerText(), /12\/12\/2026 au 18\/12\/2026/);
+
+    await go(page, "Courses");
+    assert.match(await page.locator(".week-label").innerText(), /05\/12\/2026/);
+    for (let i = 0; i < 4; i++) await page.locator('[data-week="7"]').click();
+    assert.match(await page.locator(".week-label").innerText(), /02\/01\/2027 au 08\/01\/2027/);
+    await page.getByRole("button", { name: "Stock", exact: true }).click();
+    await page.goBack();
+    await page.getByRole("heading", { name: "Courses" }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Stock");
+    await page.goForward();
+    await page.getByRole("heading", { name: "Stock disponible" }).waitFor();
+    await page.getByRole("button", { name: "Retour", exact: true }).click();
+    await page.getByRole("heading", { name: "Courses" }).waitFor();
+    await go(page, "اليوم");
+    assert.equal(await menu.inputValue(), "2026-12-31");
+    assert.match(await page.locator(".menu-dates").innerText(), /Aujourd’hui 06\/12\/2026/);
+
+    await go(page, "Recettes");
+    const card = page.locator('.gallery-card[onclick="recipe(37)"]');
+    await card.scrollIntoViewIfNeeded();
+    const scroll = await page.evaluate(() => window.scrollY);
+    assert(scroll > 0);
+    await card.click();
+    const recipeUrl = page.url();
+    await page.locator(".cook-launch").click();
+    await page.getByRole("button", { name: "Démarrer" }).click();
+    await page.getByRole("button", { name: "التالي" }).click();
+    await page.goBack();
+    await page.locator(".recipe-detail").waitFor();
+    await page.clock.fastForward(60_000);
+    await page.goForward();
+    assert.equal(await page.locator(".cook-progress").getAttribute("aria-valuenow"), "2");
+    assert.match(await page.locator("#cook-clock").innerText(), /^4:00$|^3:59$/);
+    await page.goBack();
+    await page.goBack();
+    assert.equal(await page.evaluate(() => document.activeElement.className), "gallery-card");
+    assert.equal(await page.evaluate(() => window.scrollY), scroll);
+
+    const direct = await context.newPage();
+    await direct.goto(url + "/manifest.json");
+    await direct.goto(recipeUrl);
+    await direct.getByRole("button", { name: "Retour", exact: true }).click();
+    await direct.getByRole("heading", { name: "Recettes" }).waitFor();
+    await direct.goBack();
+    assert(new URL(direct.url()).pathname.endsWith("/manifest.json"));
+
+    await context.setOffline(true);
+    await page.goto(url + "/#budget?semaine=2026-12-26");
+    await page.reload();
+    assert.match(await page.locator(".week-label").innerText(), /26\/12\/2026 au 01\/01\/2027/);
+    assert.equal(await page.getByLabel("Dépenses réelles (€)").getAttribute("data-key"), "spent:2026-12-26");
+    await page.getByRole("button", { name: "Retour", exact: true }).click();
+    await page.getByRole("heading", { name: "Mon espace" }).waitFor();
+    console.log("Navigation: history, focus, scroll, timer, dates and offline direct routes passed");
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const server = await startServer(__dirname);
   const before = baseline && (await startServer(path.resolve(baseline)));
@@ -710,6 +792,7 @@ async function verify(url, profile) {
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);
     }
+    await verifyNavigation(browser, server.url);
     await verify(server.url, profile);
     console.log(
       "37 recipes, cooking, stock, planning, shopping, budget, mocked prices, installability and offline checks passed",

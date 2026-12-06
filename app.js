@@ -2,6 +2,8 @@ const R = window.RECIPES,
   app = document.querySelector("#app"),
   nav = document.querySelector("#nav");
 let date = new Date(),
+  planningDate = new Date(date),
+  period = new Date(date),
   tab = 0;
 const key = (d) =>
   [
@@ -151,7 +153,6 @@ let cookRemaining = 0;
 let cookExpired = false;
 let cookActions = new Set();
 let recipeChecks = new Set();
-let recipeOrigin = null;
 
 function refreshCookTimer() {
   if (cookDeadline) {
@@ -228,7 +229,7 @@ function startCooking(id) {
   cookingIndex = 0;
   cookActions = new Set();
   resetCookTimer();
-  cookingScreen(id);
+  navigate({ view: "cook", id }, 1);
 }
 
 function cookingScreen(id) {
@@ -238,7 +239,7 @@ function cookingScreen(id) {
   const { actions, ingredients } = steps[i];
   const last = i === steps.length - 1;
   app.innerHTML =
-    recipeHero(id, "recipe(" + id + ")", "Retour à la recette", true) +
+    recipeHero(id, "goBack()", "Retour à la recette", true) +
     '<section class="cook-stage"><div dir="ltr"><small>Mode Cuisine · Étape ' +
     (i + 1) +
     " / " +
@@ -295,7 +296,7 @@ function cookingScreen(id) {
     ' onclick="cookingIndex--;cookingScreen(' +
     id +
     ')">السابق</button><button class="gold" onclick="' +
-    (last ? "recipe(" + id + ")" : "cookingIndex++;cookingScreen(" + id + ")") +
+    (last ? "goBack()" : "cookingIndex++;cookingScreen(" + id + ")") +
     '">' +
     (last ? "تمّ" : "التالي") +
     "</button></div></section>";
@@ -408,33 +409,15 @@ function recipeBody(source) {
   return parts.join("");
 }
 
-function closeRecipe() {
-  const origin = recipeOrigin;
-  recipeOrigin = null;
-  render();
-  if (origin) {
-    window.scrollTo(0, origin.scroll);
-    document
-      .querySelectorAll("[data-open-recipe]")
-      [origin.index]?.focus({ preventScroll: true });
-  }
+function recipe(id) {
+  navigate({ view: "recipe", id }, 1);
 }
 
-function recipe(id) {
-  stopCookTimer();
-  if (!app.dataset.view) {
-    recipeOrigin = {
-      scroll: window.scrollY,
-      index: [...app.querySelectorAll("[data-open-recipe]")].indexOf(
-        document.activeElement,
-      ),
-    };
-    recipeChecks = new Set();
-  }
+function recipeScreen(id) {
   setView("recipe");
   const r = get(id);
   app.innerHTML =
-    recipeHero(id, "closeRecipe()", "Retour") +
+    recipeHero(id, "goBack()", "Retour") +
     '<section class="recipe-detail"><small>وصفة <bdi>' +
     id +
     " / " +
@@ -563,7 +546,7 @@ function cooked(d, slot) {
   return localStorage.getItem(cookedKey(d, slot)) !== null;
 }
 function toggleCook(slot, id, on) {
-  let k = cookedKey(date, slot),
+  let k = cookedKey(menuDate(), slot),
     old = localStorage.getItem(k);
   if (on && old === null) {
     let used = ING[id].map(([item, q]) => [item, Math.min(stock(item), q)]);
@@ -594,33 +577,170 @@ const tabs = [
   [7, "Profil", "person"],
 ];
 
+const routeNames = [
+  "aujourdhui",
+  "planning",
+  "courses",
+  "recettes",
+  "budget",
+  "stock",
+  "prix",
+  "profil",
+];
+const dateFormatter = new Intl.DateTimeFormat("fr-FR", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+const focusable = "button, input, select, a[href]";
+const navigationContext = new Map();
+let entry;
+
+function parseDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value ?? "")) return null;
+  const parsed = new Date(value + "T12:00:00");
+  return Number.isFinite(+parsed) && key(parsed) === value ? parsed : null;
+}
+
+function currentRoute() {
+  return {
+    tab,
+    menu: key(date),
+    planning: key(planningDate),
+    week: key(week(period)),
+  };
+}
+
+function readRoute() {
+  const [path, query] = location.hash.slice(1).split("?");
+  const [name, view, rawId] = path.split("/");
+  const params = new URLSearchParams(query);
+  const today = new Date();
+  const id = Number(rawId);
+  return {
+    tab: Math.max(0, routeNames.indexOf(name)),
+    menu: key(parseDate(params.get("menu")) ?? today),
+    planning: key(parseDate(params.get("planning")) ?? today),
+    week: key(week(parseDate(params.get("semaine")) ?? today)),
+    view: ["recipe", "cook"].includes(view) && get(id) ? view : "",
+    id,
+  };
+}
+
+function routeUrl(route) {
+  const path = routeNames[route.tab] + (route.view ? "/" + route.view + "/" + route.id : "");
+  const query = new URLSearchParams({
+    menu: route.menu,
+    planning: route.planning,
+    semaine: route.week,
+  });
+  return "#" + path + "?" + query;
+}
+
+function saveNavigationContext() {
+  const controls = [...document.querySelectorAll(focusable)];
+  navigationContext.set(entry.key, {
+    scroll: window.scrollY,
+    focus: controls.indexOf(document.activeElement),
+    query: recipeQuery,
+    filter: recipeFilter,
+    checks: recipeChecks,
+    actions: cookActions,
+    step: cookingIndex,
+  });
+}
+
+function showEntry(next, focus = true) {
+  entry = next;
+  const { route } = entry;
+  tab = route.tab;
+  date = parseDate(route.menu);
+  planningDate = parseDate(route.planning);
+  period = parseDate(route.week);
+  const context = navigationContext.get(entry.key);
+  recipeQuery = context?.query ?? recipeQuery;
+  recipeFilter = context?.filter ?? recipeFilter;
+  recipeChecks = context?.checks ?? new Set();
+  if (route.view === "cook") {
+    cookActions = context?.actions ?? new Set();
+    cookingIndex = context?.step ?? 0;
+    cookingScreen(route.id);
+  } else if (route.view === "recipe") {
+    recipeScreen(route.id);
+  } else {
+    render();
+  }
+  if (context) {
+    document.querySelectorAll(focusable)[context.focus]?.focus({ preventScroll: true });
+    window.scrollTo(0, context.scroll);
+  } else if (!route.view && focus) {
+    window.scrollTo(0, 0);
+    const heading = app.querySelector("h1");
+    if (heading) heading.tabIndex = -1;
+    (heading ?? nav.querySelector("[aria-current]"))?.focus({ preventScroll: true });
+  }
+}
+
+function navigate(change, backSteps = 0, replace = false) {
+  const route = { ...currentRoute(), view: "", ...change };
+  if (!replace && routeUrl(route) === routeUrl(entry.route)) return;
+  saveNavigationContext();
+  const next = { route, backSteps, key: crypto.randomUUID() };
+  if (replace) history.replaceState(next, "", routeUrl(route));
+  else history.pushState(next, "", routeUrl(route));
+  showEntry(next);
+}
+
+function goBack() {
+  if (entry.backSteps) {
+    history.go(-entry.backSteps);
+    return;
+  }
+  if (entry.route.view === "cook") {
+    navigate({ view: "recipe", id: entry.route.id }, 0, true);
+    return;
+  }
+  const parent = { 4: 7, 5: 2, 6: 2 }[tab];
+  navigate({ tab: entry.route.view ? tab : parent ?? 0 }, 0, true);
+}
+
 function goTo(next) {
-  tab = next;
-  render();
-  window.scrollTo(0, 0);
-  nav.querySelector("[aria-current]")?.focus({ preventScroll: true });
+  navigate({ tab: next }, [4, 5, 6].includes(next) ? 1 : 0);
 }
 
 function moveWeek(offset) {
-  date = add(date, offset);
-  render();
-  app
-    .querySelector('[data-week="' + offset + '"]')
-    ?.focus({ preventScroll: true });
+  const field = tab === 1 ? "planning" : "week";
+  const selected = tab === 1 ? planningDate : period;
+  navigate(
+    { [field]: key(add(selected, offset)) },
+    entry.backSteps ? entry.backSteps + 1 : 0,
+  );
+  app.querySelector('[data-week="' + offset + '"]')?.focus({ preventScroll: true });
 }
 
-function weekNav() {
+function dateLabel(value) {
+  return '<time datetime="' + key(value) + '">' +
+    dateFormatter.format(value) + "</time>";
+}
+
+function weekNav(w) {
   return (
+    '<p class="week-label" lang="fr" dir="ltr">Semaine du ' +
+    dateLabel(w) + " au " + dateLabel(add(w, 6)) + "</p>" +
     '<div class="week-nav"><button data-week="-7" onclick="moveWeek(-7)">الأسبوع السابق</button>' +
     '<button data-week="7" onclick="moveWeek(7)">الأسبوع التالي</button></div>'
   );
+}
+
+function contextualBack() {
+  return '<button type="button" class="context-back" onclick="goBack()">Retour</button>';
 }
 
 function mealCard(id, label, slot) {
   const checked =
     slot !== "lunch" &&
     '<label><input type="checkbox" ' +
-      (cooked(date, slot) ? "checked" : "") +
+      (cooked(menuDate(), slot) ? "checked" : "") +
       ' data-slot="' +
       slot +
       '" onchange="toggleCook(this.dataset.slot,' +
@@ -645,36 +765,44 @@ function mealCard(id, label, slot) {
   );
 }
 
+function menuDate() {
+  return tab === 1 ? planningDate : date;
+}
+
 function mealCards() {
-  return meals(date)
+  return meals(menuDate())
     .map((id, index) => mealCard(id, mealLabels[index], mealSlots[index]))
     .join("");
 }
 
 function selectDate(value) {
-  if (!value) return;
-  date = new Date(value + "T12:00:00");
-  render();
+  if (!parseDate(value)) return;
+  navigate({ [tab === 1 ? "planning" : "menu"]: value });
   app
     .querySelector("[aria-pressed=true], input[type=date]")
     ?.focus({ preventScroll: true });
 }
 
 function changeDinner() {
-  if (cooked(date, "dinner")) return;
+  const selected = menuDate();
+  if (cooked(selected, "dinner")) return;
   localStorage.setItem(
-    "meal:" + key(date),
-    dinners[mod(dinners.indexOf(dinner(date)) + 1, dinners.length)],
+    "meal:" + key(selected),
+    dinners[mod(dinners.indexOf(dinner(selected)) + 1, dinners.length)],
   );
   render();
   app.querySelector(".change-dinner")?.focus({ preventScroll: true });
 }
 
 function todayScreen() {
+  const today = new Date();
+  const realDate = key(date) === key(today) ? "" : " · Aujourd’hui " + dateLabel(today);
   return (
     '<div class="date-bar"><input type="date" dir="ltr" aria-label="Date du menu" value="' +
     key(date) +
-    '" onchange="selectDate(this.value)"></div>' +
+    '" onchange="selectDate(this.value)"><span class="menu-dates" lang="fr" dir="ltr">' +
+    "Menu du " + dateLabel(date) + realDate +
+    "</span></div>" +
     dailySummary(meals(date)) +
     mealCards() +
     '<button class="change-dinner" ' +
@@ -686,12 +814,12 @@ function todayScreen() {
 function planningScreen(w) {
   const labels = ["Sam", "Dim", "Lun", "Mar", "Mer", "Jeu", "Ven"];
   return (
-    weekNav() +
+    weekNav(w) +
     '<div class="days" dir="ltr">' +
     labels
       .map((label, index) => {
         const day = add(w, index);
-        const active = key(day) === key(date);
+        const active = key(day) === key(planningDate);
         return (
           '<button class="' +
           (active ? "active" : "") +
@@ -715,7 +843,7 @@ function planningScreen(w) {
 function updateShopping(input) {
   localStorage.setItem(input.dataset.key, input.checked ? input.value : "");
   app.querySelector(".shopping-progress").outerHTML = shoppingProgress(
-    week(date),
+    week(period),
   );
 }
 
@@ -730,10 +858,8 @@ function courses(w) {
     '<div dir="ltr" lang="fr"><div class="quicklinks"><button onclick="goTo(5)">Stock</button>' +
     '<button onclick="goTo(6)">Prix</button></div>' +
     shoppingProgress(w) +
-    weekNav() +
-    "<h1>Courses — " +
-    key(w) +
-    "</h1><p>Estimation des quantités consommées : " +
+    weekNav(w) +
+    "<h1>Courses</h1><p>Estimation des quantités consommées : " +
     cost(shopping).toFixed(2) +
     " € (hors épices, emballages et boissons). Vérifier les épices du placard.</p>" +
     Object.entries(groups)
@@ -783,7 +909,7 @@ function saveQuantity(input) {
   localStorage.setItem(input.dataset.key, value);
   input.value = value;
   if (tab === 4)
-    app.querySelector(".budget-summary").outerHTML = budgetSummary(week(date));
+    app.querySelector(".budget-summary").outerHTML = budgetSummary(week(period));
 }
 
 function quantityField(storageKey, value) {
@@ -798,7 +924,7 @@ function quantityField(storageKey, value) {
 
 function inventory() {
   return (
-    '<section dir="ltr" lang="fr"><h1>Stock disponible</h1><p>Quantités à la date des courses. À actualiser chaque semaine.</p>' +
+    '<section dir="ltr" lang="fr">' + contextualBack() + '<h1>Stock disponible</h1><p>Quantités à la date des courses. À actualiser chaque semaine.</p>' +
     Object.entries(CATALOG)
       .map(
         ([item, [, unit]]) =>
@@ -820,13 +946,9 @@ function inventory() {
 function budgetScreen(w) {
   const { target, spent } = budgetValues(w);
   return (
-    '<section class="budget-screen" dir="ltr" lang="fr"><h1>Budget</h1>' +
-    '<div class="budget-period"><small>Semaine du <time datetime="' +
-    key(w) +
-    '">' +
-    key(w) +
-    "</time></small>" +
-    weekNav() +
+    '<section class="budget-screen" dir="ltr" lang="fr">' + contextualBack() + '<h1>Budget</h1>' +
+    '<div class="budget-period">' +
+    weekNav(w) +
     "</div>" +
     budgetSummary(w) +
     '<article class="budget-fields"><label class="budget-row">Budget cible (€)' +
@@ -846,7 +968,7 @@ function profile(w) {
     '<small class="profile-period">Semaine du <time datetime="' +
     key(w) +
     '">' +
-    key(w) +
+    dateFormatter.format(w) +
     "</time></small>" +
     budgetSummary(w) +
     '<div class="quicklinks profile-actions"><button onclick="goTo(4)">' +
@@ -858,7 +980,6 @@ function profile(w) {
 }
 
 function render() {
-  stopCookTimer();
   setView("");
   app.dataset.tab = tab;
   nav.innerHTML = tabs
@@ -879,13 +1000,13 @@ function render() {
       );
     })
     .join("");
-  const w = week(date);
+  const w = week(period);
   switch (tab) {
     case 0:
       app.innerHTML = todayScreen();
       break;
     case 1:
-      app.innerHTML = planningScreen(w);
+      app.innerHTML = planningScreen(week(planningDate));
       break;
     case 2:
       app.innerHTML = courses(w);
@@ -913,14 +1034,26 @@ function render() {
   }
 }
 
-render();
+const initialRoute = readRoute();
+entry = history.state?.route
+  ? { ...history.state, route: initialRoute }
+  : { route: initialRoute, key: crypto.randomUUID(), backSteps: 0 };
+history.replaceState(entry, "");
+history.scrollRestoration = "manual";
+window.addEventListener("popstate", (event) => {
+  saveNavigationContext();
+  showEntry(event.state?.route
+    ? { ...event.state, route: readRoute() }
+    : { route: readRoute(), key: crypto.randomUUID(), backSteps: 0 });
+});
+showEntry(entry, false);
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js").catch(() => {});
 function pricesPanel() {
   app.innerHTML =
-    '<section lang="fr" dir="ltr"><h2>Comparateur de prix</h2><p>Aucune recherche automatique. Sélectionne un ingrédient puis un magasin.</p><div id="authbox"></div><article><select id="ingredient" aria-label="Ingrédient"></select><select id="retailer" aria-label="Magasin"><option value="leclerc">Leclerc</option><option value="auchan">Auchan</option></select><button id="refreshPrices">Actualiser les prix</button><p id="priceStatus" role="status"></p><div id="priceResults"></div></article></section>';
+    '<section lang="fr" dir="ltr">' + contextualBack() + '<h1>Comparateur de prix</h1><p>Aucune recherche automatique. Sélectionne un ingrédient puis un magasin.</p><div id="authbox"></div><article><select id="ingredient" aria-label="Ingrédient"></select><select id="retailer" aria-label="Magasin"><option value="leclerc">Leclerc</option><option value="auchan">Auchan</option></select><button id="refreshPrices">Actualiser les prix</button><p id="priceStatus" role="status"></p><div id="priceResults"></div></article></section>';
   const sel = document.querySelector("#ingredient");
-  for (const [k, q] of Object.entries(totals(week(date)))) {
+  for (const [k, q] of Object.entries(totals(week(period)))) {
     if (need(k, q) > 0)
       sel.add(
         new Option(
@@ -974,7 +1107,7 @@ function pricesPanel() {
         const p = GroceryCompare.normalize(raw, retailer),
           q = GroceryCompare.quote(
             p,
-            need(k, totals(week(date))[k]),
+            need(k, totals(week(period))[k]),
             CATALOG[k][1],
           );
         if (!q) continue;

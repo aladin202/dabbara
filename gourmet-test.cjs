@@ -762,6 +762,8 @@ async function verifyJournalUpdate(browser, server, previous) {
     await page.goto(server.url);
     await page.locator(".meal").first().waitFor();
     await page.waitForFunction(async (previousName) => !(await caches.keys()).includes(previousName), oldCache);
+    await page.reload();
+    await page.locator(".meal").first().waitFor();
     assert.equal(await page.evaluate(() => Journal.exportData()), archive);
     assert.equal(await page.evaluate(() => Journal.value("stock:egg")), "12");
     await go(page, "Courses");

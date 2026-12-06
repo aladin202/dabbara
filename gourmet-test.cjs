@@ -765,6 +765,61 @@ async function verifyBackup(browser, url) {
   }
 }
 
+async function verifyAuditedQuantities(browser, url) {
+  const scenarios = [
+    { id: 10, ingredient: "lemon", required: 60, initial: 100, previous: 50 },
+    { id: 4, ingredient: "cream", required: 250, initial: 300, previous: 300 },
+  ];
+  for (const { id, ingredient, required, initial, previous } of scenarios) {
+    const context = await makeContext(browser, 390);
+    try {
+      await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+      const page = await context.newPage();
+      await page.clock.setFixedTime(stamp);
+      await page.goto(url);
+      const { day, weekStart } = await page.evaluate(({ id }) => {
+        const day = key(date);
+        const selectedWeek = week(date);
+        for (let offset = 0; offset < 7; offset++) {
+          const planned = add(selectedWeek, offset);
+          localStorage.setItem(cookedKey(planned, "breakfast"), "{}");
+          if (key(planned) !== day) localStorage.setItem(cookedKey(planned, "dinner"), "{}");
+        }
+        localStorage.setItem("meal:" + day, String(id));
+        return { day, weekStart: key(selectedWeek) };
+      }, { id });
+      await go(page, "Courses");
+      const shopping = page.locator('[data-key="buy:' + weekStart + ':' + ingredient + '"]');
+      assert.equal(await shopping.inputValue(), String(required), "Courses, recette " + id);
+      await page.evaluate(({ ingredient, initial }) =>
+        localStorage.setItem("stock:" + ingredient, String(initial)), { ingredient, initial });
+      await go(page, "اليوم");
+      const cooked = page.locator('[data-slot="dinner"]');
+      await cooked.check();
+      const result = await page.evaluate(({ id, ingredient, day, previous }) => {
+        const name = "cooked:" + day + ":dinner";
+        const record = JSON.parse(localStorage.getItem(name));
+        const previousRecord = JSON.stringify({ id, ingredientRevision: 1, used: [[ingredient, previous]] });
+        const archive = JSON.stringify({ format: "dabbara-backup", version: 2, entries: { [name]: previousRecord } });
+        return {
+          stock: localStorage.getItem("stock:" + ingredient),
+          used: record.used.find(([item]) => item === ingredient)[1],
+          revision: record.ingredientRevision,
+          previousStillValid: Backup.read(archive)[0][1] === previousRecord,
+        };
+      }, { id, ingredient, day, previous });
+      assert.deepEqual(result, {
+        stock: String(initial - required), used: required, revision: 2, previousStillValid: true,
+      });
+      await cooked.uncheck();
+      assert.equal(await page.evaluate((ingredient) => localStorage.getItem("stock:" + ingredient), ingredient), String(initial));
+    } finally {
+      await context.close();
+    }
+  }
+  console.log("Audited quantities: weekly shopping, cooked stock, undo and prior revision passed");
+}
+
 async function verifyRecipeCatalog(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -995,6 +1050,7 @@ async function verifyNavigation(browser, url) {
         "Mobile screenshots and overflow checks passed at " + width + " px",
       );
     }
+    await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);
     await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {

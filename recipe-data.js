@@ -889,7 +889,7 @@ const RECIPE_DATA = {
       "nutrition": null,
       "cost": null,
       "ingredientCoverage": "partial",
-      "ingredientRevision": 1,
+      "ingredientRevision": 2,
       "ingredients": [
         [
           "pasta",
@@ -901,7 +901,7 @@ const RECIPE_DATA = {
         ],
         [
           "cream",
-          300
+          250
         ],
         [
           "garlic",
@@ -978,7 +978,39 @@ const RECIPE_DATA = {
             "معدنوس"
           ]
         }
-      ]
+      ],
+      "previousIngredients": {
+        "1": [
+          [
+            "pasta",
+            400
+          ],
+          [
+            "shrimp",
+            600
+          ],
+          [
+            "cream",
+            300
+          ],
+          [
+            "garlic",
+            6
+          ],
+          [
+            "oliveOilMl",
+            20
+          ],
+          [
+            "cheese",
+            60
+          ],
+          [
+            "lemon",
+            10
+          ]
+        ]
+      }
     },
     {
       "id": 5,
@@ -1696,7 +1728,7 @@ const RECIPE_DATA = {
       "nutrition": null,
       "cost": null,
       "ingredientCoverage": "partial",
-      "ingredientRevision": 1,
+      "ingredientRevision": 2,
       "ingredients": [
         [
           "chicken",
@@ -1716,7 +1748,7 @@ const RECIPE_DATA = {
         ],
         [
           "lemon",
-          50
+          60
         ],
         [
           "rice",
@@ -1877,7 +1909,75 @@ const RECIPE_DATA = {
             "الروز والدجاج والتبّولة والصوص"
           ]
         }
-      ]
+      ],
+      "previousIngredients": {
+        "1": [
+          [
+            "chicken",
+            800
+          ],
+          [
+            "honey",
+            20
+          ],
+          [
+            "paste",
+            60
+          ],
+          [
+            "oliveOilG",
+            30
+          ],
+          [
+            "lemon",
+            50
+          ],
+          [
+            "rice",
+            200
+          ],
+          [
+            "butter",
+            15
+          ],
+          [
+            "whiteOnion",
+            70
+          ],
+          [
+            "parsley",
+            80
+          ],
+          [
+            "tomato",
+            200
+          ],
+          [
+            "greenOnion",
+            100
+          ],
+          [
+            "yogurt",
+            200
+          ],
+          [
+            "mayo",
+            65
+          ],
+          [
+            "condensedMilk",
+            40
+          ],
+          [
+            "garlic",
+            2
+          ],
+          [
+            "harissaG",
+            15
+          ]
+        ]
+      }
     },
     {
       "id": 11,

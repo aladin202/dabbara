@@ -731,6 +731,48 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyJournalUpdate(browser, server, previous) {
+  const context = await makeContext(browser, 390);
+  try {
+    server.setRoot(previous);
+    let page = await context.newPage();
+    await page.clock.setFixedTime(stamp);
+    await page.goto(server.url);
+    await page.locator(".meal").first().waitFor();
+    await page.reload();
+    await page.locator(".meal").first().waitFor();
+    const oldCache = await page.evaluate(async () => (await caches.keys())[0]);
+    const archive = await page.evaluate(async () => {
+      await Journal.commit("purchase", "2026-12-06", {
+        lines: [{ ingredient: "egg", quantity: 12, totalCents: 199 }],
+      }, "receipt-before-basket");
+      return Journal.exportData();
+    });
+
+    server.setRoot(__dirname);
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration.update();
+    });
+    await page.waitForFunction(async () =>
+      Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+    await page.close();
+    page = await context.newPage();
+    await page.clock.setFixedTime(stamp);
+    await page.goto(server.url);
+    await page.locator(".meal").first().waitFor();
+    await page.waitForFunction(async (previousName) => !(await caches.keys()).includes(previousName), oldCache);
+    assert.equal(await page.evaluate(() => Journal.exportData()), archive);
+    assert.equal(await page.evaluate(() => Journal.value("stock:egg")), "12");
+    await go(page, "Courses");
+    await page.locator("#purchase-basket").waitFor();
+    console.log("Journal-enabled V7 update: receipt and stock retained in IndexedDB");
+  } finally {
+    server.setRoot(__dirname);
+    await context.close();
+  }
+}
+
 async function verifyBasket(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1442,6 +1484,7 @@ async function verifyNavigation(browser, url) {
     }
     await verifyMidnight(browser, server.url);
     await verifyNavigation(browser, server.url);
+    if (process.env.JOURNAL_BASELINE) await verifyJournalUpdate(browser, server, process.env.JOURNAL_BASELINE);
     await verify(server.url, profile);
     console.log(
       "37 recipes, cooking, stock, planning, shopping, budget, mocked prices, installability and offline checks passed",

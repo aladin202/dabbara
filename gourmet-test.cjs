@@ -249,6 +249,10 @@ async function verifyUpdate(browser, server, version, previous) {
       ),
     );
     assert((await page.evaluate(() => caches.keys())).includes(oldCache));
+    // A write through the old inventory while the new worker is waiting must survive.
+    await page.evaluate(() => localStorage.setItem("stock:chicken", "478.5"));
+    expected["stock:chicken"] = "478.5";
+    assert.deepEqual(await readData(), expected);
     await page.close(); // Let the previous controller release its last client.
     page = await context.newPage();
     await page.clock.setFixedTime(stamp);
@@ -268,9 +272,11 @@ async function verifyUpdate(browser, server, version, previous) {
       (await page.goto(server.url + "/release-check")).status(),
       200,
     );
+    await page.locator(".meal").first().waitFor();
     assert.equal(await page.locator(".meal").count(), 3);
     server.faults.set("/release-check", 503);
     assert.equal((await page.reload()).status(), 200);
+    await page.locator(".meal").first().waitFor();
     assert.equal(await page.locator(".meal").count(), 3);
     server.faults.set("/app.js", 200);
     const pinnedScript = await page.evaluate(async () =>
@@ -316,12 +322,16 @@ async function verifyUpdate(browser, server, version, previous) {
     await page.getByRole("button", { name: "Stock", exact: true }).click();
     assert.equal(
       await page.locator('[data-key="stock:chicken"]').inputValue(),
-      "473.5",
+      "478.5",
     );
     assert.deepEqual(await readData(), expected);
     assert.deepEqual(
       await page.evaluate(() => {
         const archive = JSON.parse(Backup.exportData(localStorage));
+        const journal = Journal.readArchive(Journal.exportData()).candidate;
+        if (journal.values["stock:chicken"] !== archive.entries["stock:chicken"] ||
+            Object.keys(journal.receipts).length || journal.events.length)
+          throw new Error("La migration doit préserver le dernier stock sans créer de reçu");
         const entries = Backup.read(JSON.stringify({ ...archive, version: 1 }));
         if (JSON.stringify(entries) !== JSON.stringify(Backup.read(JSON.stringify(archive))))
           throw new Error("Les formats 1 et 2 diffèrent sur les données historiques");
@@ -361,6 +371,7 @@ async function verify(url, profile) {
   });
   try {
     const page = await context.newPage();
+    page.on("dialog", (dialog) => dialog.accept());
     const errors = [];
     const external = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -375,6 +386,7 @@ async function verify(url, profile) {
     await page.waitForFunction(() =>
       Boolean(navigator.serviceWorker.controller),
     );
+    await page.locator(".meal").first().waitFor();
     assert.equal(await page.locator(".meal").count(), 3);
     await page.keyboard.press("Tab");
     assert(
@@ -390,46 +402,52 @@ async function verify(url, profile) {
     assert.equal(await page.locator("input[data-slot]").count(), 2);
     assert(await page.evaluate(() => meals(date)[1] === dinner(add(date, -1))));
     const dateKey = await page.locator('input[type="date"]').inputValue();
-    const item = await page.evaluate(() => {
+    const item = await page.evaluate(async () => {
       const [item, used] = get(meals(date)[0]).ingredients[0];
-      localStorage.setItem("stock:" + item, "999");
+      await Journal.commit("recount", key(date), { ingredient: item, quantity: 999 });
       return { item, used };
     });
-    const read = (key) =>
-      page.evaluate((key) => localStorage.getItem(key), key);
+    const read = (key) => page.evaluate((key) => Journal.value(key), key);
     await page.locator('[data-slot="breakfast"]').check();
+    await page.waitForFunction(() => Journal.preparation(key(date), "breakfast"));
     assert.equal(await read("stock:" + item.item), String(999 - item.used));
     await page.locator('[data-slot="breakfast"]').check();
+    await page.waitForFunction(() => Journal.preparation(key(date), "breakfast"));
     assert.equal(await read("stock:" + item.item), String(999 - item.used));
     assert(await read("cooked:" + dateKey + ":breakfast"));
     await page.locator('[data-slot="breakfast"]').uncheck();
+    await page.waitForFunction(() => !Journal.preparation(key(date), "breakfast"));
     assert.equal(await read("stock:" + item.item), "999");
     const lunch = await page.locator(".meal h2").nth(1).textContent();
     const oldDinner = await page.locator(".meal h2").nth(2).textContent();
     await page.locator(".change-dinner").click();
+    await page.waitForFunction((old) => document.querySelectorAll(".meal h2")[2]?.textContent !== old, oldDinner);
     assert.equal(await page.locator(".meal h2").nth(1).textContent(), lunch);
     assert.notEqual(
       await page.locator(".meal h2").nth(2).textContent(),
       oldDinner,
     );
-    const dinnerIngredient = await page.evaluate(() => {
+    const dinnerIngredient = await page.evaluate(async () => {
       const [item, used] = get(meals(date)[2]).ingredients[0];
-      localStorage.setItem("stock:" + item, "999");
+      await Journal.commit("recount", key(date), { ingredient: item, quantity: 999 });
       return { item, used };
     });
     await page.locator('[data-slot="dinner"]').check();
+    await page.waitForFunction(() => Journal.preparation(key(date), "dinner"));
     assert.equal(
       await read("stock:" + dinnerIngredient.item),
       String(999 - dinnerIngredient.used),
     );
     assert(await page.locator(".change-dinner").isDisabled());
     await page.reload();
+    await page.locator('[data-slot="dinner"]:checked').waitFor();
     assert(await page.locator('[data-slot="dinner"]').isChecked());
     assert.equal(
       await read("stock:" + dinnerIngredient.item),
       String(999 - dinnerIngredient.used),
     );
     await page.locator('[data-slot="dinner"]').uncheck();
+    await page.waitForFunction(() => !Journal.preparation(key(date), "dinner"));
     assert.equal(await read("stock:" + dinnerIngredient.item), "999");
 
     await go(page, "Planning");
@@ -614,6 +632,7 @@ async function verify(url, profile) {
     const shopping = page.locator(".shopping-row input").first();
     const shoppingKey = await shopping.getAttribute("data-key");
     await shopping.check();
+    await page.locator(".shopping-progress").filter({ hasText: "1 /" }).waitFor();
     assert(
       (await page.locator(".shopping-progress").innerText()).startsWith("1 /"),
     );
@@ -631,11 +650,13 @@ async function verify(url, profile) {
     await page.getByLabel("Budget cible (€)").press("Tab");
     await page.getByLabel("Dépenses réelles (€)").fill("12");
     await page.getByLabel("Dépenses réelles (€)").press("Tab");
+    await page.locator(".budget-summary strong").filter({ hasText: "65.00 €" }).waitFor();
     assert.equal(
       await page.locator(".budget-summary strong").textContent(),
       "65.00 €",
     );
     await page.reload();
+    await page.locator(".budget-summary").waitFor();
     assert(await read(shoppingKey));
     assert.equal(await read("stock:steak"), "123");
     assert.equal(await read("budget"), "77");
@@ -691,6 +712,165 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyJournal(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    await context.route("**/legacy-window.html", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<p>Ancienne fenêtre ouverte</p>" }));
+    const old = await context.newPage();
+    await old.goto(url + "/legacy-window.html");
+    await old.evaluate(() => {
+      localStorage.setItem("stock:chicken", "200");
+      localStorage.setItem("spent:2026-12-05", "100");
+      localStorage.setItem("stock:salmon", "123");
+      localStorage.setItem("cooked:2026-12-05:dinner", JSON.stringify({
+        id: 19, used: [["salmon", 200]], ingredientRevision: 1,
+      }));
+    });
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.locator("#journal-status").filter({ hasText: "ancienne PWA" }).waitFor();
+    await old.evaluate(() => localStorage.setItem("stock:chicken", "210"));
+    await old.close();
+    await page.reload();
+    await page.locator(".meal").first().waitFor();
+    assert.equal(await page.evaluate(() => Journal.value("stock:chicken")), "210");
+
+    const peer = await context.newPage();
+    await peer.goto(url);
+    await peer.locator(".meal").first().waitFor();
+    const receipt = {
+      lines: [{ ingredient: "egg", quantity: 12, totalCents: 3000 }],
+    };
+    const buy = (tab) => tab.evaluate((receipt) =>
+      Journal.commit("purchase", "2026-12-05", receipt, "same-draft"), receipt);
+    const purchases = await Promise.all([buy(page), buy(peer)]);
+    assert.equal(purchases[0].id, purchases[1].id);
+    const result = await page.evaluate(async () => {
+      const day = "2026-12-05";
+      const commit = (type, data, id) => Journal.commit(type, day, data, id);
+      await Journal.refresh();
+      const eggBefore = Journal.value("stock:egg");
+      const before = Journal.exportData();
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        const request = put.apply(this, args);
+        this.transaction.abort();
+        return request;
+      };
+      let aborted = false;
+      try {
+        await commit("purchase", { lines: [{ ingredient: "egg", quantity: 1, totalCents: null }] }, "interrupted");
+      } catch {
+        aborted = true;
+      } finally {
+        IDBObjectStore.prototype.put = put;
+      }
+      await Journal.refresh();
+      const unchanged = Journal.exportData() === before;
+      const disputed = Journal.budget(day);
+      await commit("reconcile", { reason: "Reçu inclus dans l’ancien total",
+        expectedRevision: null, included: [{ receiptId: "same-draft", revision: "same-draft", amountCents: 3000 }] });
+      const reconciled = Journal.budget(day);
+      await commit("recount", { ingredient: "egg", quantity: 8 });
+      await commit("purchaseCorrection", { receiptId: "same-draft", expectedRevision: "same-draft",
+        reason: "Correction du ticket", lines: [{ ingredient: "egg", quantity: 10, totalCents: 2500 }] });
+      const afterCount = Journal.value("stock:egg");
+      const invalidated = Journal.budget(day);
+      await commit("cancelPreparation", { slot: "dinner", expectedPreparation: null,
+        expectedLegacy: Journal.value("cooked:" + day + ":dinner") });
+      const legacyStock = Journal.value("stock:salmon");
+      await commit("recount", { ingredient: "oil", quantity: 0.3 });
+      await commit("purchase", { lines: [{ ingredient: "oil", quantity: 0.1, totalCents: null }] }, "small");
+      const fractional = Journal.value("stock:oil");
+      await commit("purchase", { lines: [{ ingredient: "chicken", quantity: 1, totalCents: 0 }] }, "late-receipt");
+      let recountRejected = false;
+      try {
+        await commit("recount", { ingredient: "chicken", quantity: 8, expectedQuantity: 210 });
+      } catch {
+        recountRejected = true;
+      }
+      return { eggBefore, aborted, unchanged, disputed, reconciled, afterCount, invalidated, legacyStock, fractional, recountRejected };
+    });
+    assert.equal(result.eggBefore, "12");
+    assert(result.aborted && result.unchanged);
+    assert.equal(result.disputed.manualCents, 10000);
+    assert.equal(result.disputed.knownCents, 3000);
+    assert.equal(result.disputed.residualCents, null);
+    assert.equal(result.reconciled.residualCents, 7000);
+    assert.equal(result.invalidated.residualCents, null);
+    assert.equal(result.afterCount, "8");
+    assert.equal(result.legacyStock, "123");
+    assert.equal(result.fractional, "0.4");
+    assert(result.recountRejected);
+
+    const preview = await page.evaluate(() => get(13).ingredients.map(([item, amount]) =>
+      [item, Math.max(0, amount - Number(Journal.value("stock:" + item) ?? 0))])
+      .filter(([, amount]) => amount > 0));
+    await peer.evaluate(() => Journal.commit("recount", "2026-12-06", { ingredient: "chicken", quantity: 200 }));
+    const prepared = await page.evaluate(async (confirmedShortage) => {
+      const day = "2026-12-06";
+      const data = { slot: "dinner", recipeId: 13, revision: 1, confirmedShortage };
+      let shortage;
+      try {
+        await Journal.commit("prepare", day, data, "meal-attempt");
+      } catch (error) {
+        shortage = error.shortage;
+      }
+      if (!shortage) throw new Error("Le manque modifié doit être reconfirmé");
+      const before = Journal.preparation(day, "dinner");
+      const meal = await Journal.commit("prepare", day, { ...data, confirmedShortage: shortage }, "meal-attempt");
+      return { shortage, before, used: meal.used, after: Journal.value("stock:chicken") };
+    }, preview);
+    assert(prepared.shortage.some(([id, amount]) => id === "chicken" && amount === 100));
+    assert.equal(prepared.before, null);
+    assert(prepared.used.some(([id, amount]) => id === "chicken" && amount === 200));
+    assert.equal(prepared.after, "0");
+
+    const restored = await page.evaluate(async () => {
+      await Journal.commit("recount", "2026-12-06", { ingredient: "chicken", quantity: 11 });
+      await Journal.commit("cancelPreparation", "2026-12-06",
+        { slot: "dinner", expectedPreparation: "meal-attempt", expectedLegacy: null });
+      return Journal.value("stock:chicken");
+    });
+    assert.equal(restored, "11");
+
+    const exported = await page.evaluate(() => Journal.exportData());
+    const secondContext = await makeContext(browser, 390);
+    try {
+      const clean = await secondContext.newPage();
+      await clean.goto(url);
+      await clean.locator(".meal").first().waitFor();
+      await clean.evaluate(async (archive) => {
+        const { candidate } = Journal.readArchive(archive);
+        await Journal.restoreArchive(candidate);
+        await Journal.restoreArchive(candidate);
+      }, exported);
+      assert.equal(await clean.evaluate(() => Journal.exportData()), exported);
+    } finally {
+      await secondContext.close();
+    }
+
+    // A stale client that bypasses the worker barrier must never be silently ignored.
+    await peer.evaluate(() => localStorage.setItem("stock:chicken", "321"));
+    await page.locator("#journal-status").filter({ hasText: "ancienne version a modifié" }).waitFor();
+    assert.equal(await page.evaluate(() => Journal.exportData()), exported);
+    const rejected = await page.evaluate(async () => {
+      try {
+        await Journal.commit("recount", "2026-12-06", { ingredient: "chicken", quantity: 22 });
+      } catch {
+        return localStorage.getItem("stock:chicken") === "321";
+      }
+      return false;
+    });
+    assert(rejected);
+    console.log("Journal: migration barrier, concurrent stale writes, idempotence, abort, stock, reconciliation and V3 restore");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyBackup(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -699,16 +879,19 @@ async function verifyBackup(browser, url) {
     await page.goto(url + "/#profil");
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
-    await page.evaluate(() => localStorage.setItem("budget", "77"));
-    const read = (key) => page.evaluate((key) => localStorage.getItem(key), key);
+    await page.locator("#export-backup").waitFor();
+    await page.evaluate(() => Journal.commit("preference", "2026-12-05", { name: "budget", value: "77" }));
+    const read = (key) => page.evaluate((key) => Journal.value(key), key);
     await page.locator("#device-status").filter({ hasText: /Version [a-f0-9]{12}/ }).waitFor();
     await page.evaluate(() => localStorage.setItem("unrelated", "local"));
     const downloadEvent = page.waitForEvent("download");
     await page.getByRole("button", { name: "Exporter la sauvegarde" }).click();
     const download = await downloadEvent;
-    const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
-    assert.equal(exported.entries.budget, "77");
-    assert.equal(exported.entries.unrelated, undefined);
+    const journal = JSON.parse(await fs.readFile(await download.path(), "utf8"));
+    assert.equal(journal.version, 3);
+    assert.equal(journal.commands[0].data.value, "77");
+    assert.equal(journal.opening.unrelated, undefined);
+    const exported = { format: "dabbara-backup", version: 2, entries: {} };
 
     const fileInput = page.locator("#backup-file");
     const status = page.locator("#backup-status");
@@ -735,14 +918,14 @@ async function verifyBackup(browser, url) {
       [dinnerKey, JSON.stringify({ id: 19, used: [["salmon", 100], ["salmon", 100]] })],
       [dinnerKey, JSON.stringify({ id: 19, used: [["salmon", 301]] })],
     ];
-    const beforeRejectedImports = await page.evaluate(() => ({ ...localStorage }));
+    const beforeRejectedImports = await page.evaluate(() => Journal.exportData());
     for (const [name, value] of inconsistent) {
       await fileInput.setInputFiles([]);
       await status.waitFor({ state: "hidden" });
       await upload({ ...exported, entries: { "stock:rice": "250", [name]: value } });
       await status.filter({ hasText: "Impossible de lire" }).waitFor();
       assert(await restore.isHidden(), name);
-      assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), beforeRejectedImports);
+      assert.equal(await page.evaluate(() => Journal.exportData()), beforeRejectedImports);
     }
     const compatible = { ...exported, entries: { budget: "77", "stock:rice": "250" } };
     await upload(compatible);
@@ -750,7 +933,7 @@ async function verifyBackup(browser, url) {
     await restore.click();
     await status.filter({ hasText: "1 entrée(s) restaurée(s)" }).waitFor();
     assert.equal(await read("stock:rice"), "250");
-    assert.equal(await read("unrelated"), "local");
+    assert.equal(await page.evaluate(() => localStorage.getItem("unrelated")), "local");
     await upload(compatible);
     await status.filter({ hasText: "0 ajout(s) · 2 identique(s)" }).waitFor();
     assert(await restore.isHidden());
@@ -776,33 +959,40 @@ async function verifyAuditedQuantities(browser, url) {
       await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
       const page = await context.newPage();
       await page.clock.setFixedTime(stamp);
+      page.on("dialog", (dialog) => dialog.accept());
       await page.goto(url);
-      const { day, weekStart } = await page.evaluate(({ id }) => {
+      await page.locator(".meal").first().waitFor();
+      const { day, weekStart } = await page.evaluate(async ({ id }) => {
         const day = key(date);
         const selectedWeek = week(date);
         for (let offset = 0; offset < 7; offset++) {
           const planned = add(selectedWeek, offset);
-          localStorage.setItem(cookedKey(planned, "breakfast"), "{}");
-          if (key(planned) !== day) localStorage.setItem(cookedKey(planned, "dinner"), "{}");
+          for (const [slot, mealId] of [["breakfast", meals(planned)[0]], ["dinner", dinner(planned)]]) {
+            if (slot === "dinner" && key(planned) === day) continue;
+            const recipe = get(mealId);
+            await Journal.commit("prepare", key(planned), { slot, recipeId: mealId,
+              revision: recipe.ingredientRevision, confirmedShortage: recipe.ingredients });
+          }
         }
-        localStorage.setItem("meal:" + day, String(id));
+        await Journal.commit("preference", day, { name: "meal:" + day, value: String(id) });
         return { day, weekStart: key(selectedWeek) };
       }, { id });
       await go(page, "Courses");
       const shopping = page.locator('[data-key="buy:' + weekStart + ':' + ingredient + '"]');
       assert.equal(await shopping.inputValue(), String(required), "Courses, recette " + id);
-      await page.evaluate(({ ingredient, initial }) =>
-        localStorage.setItem("stock:" + ingredient, String(initial)), { ingredient, initial });
+      await page.evaluate(({ ingredient, initial, day }) =>
+        Journal.commit("recount", day, { ingredient, quantity: initial }), { ingredient, initial, day });
       await go(page, "اليوم");
       const cooked = page.locator('[data-slot="dinner"]');
       await cooked.check();
+      await page.waitForFunction(() => Journal.preparation(key(date), "dinner"));
       const result = await page.evaluate(({ id, ingredient, day, previous }) => {
         const name = "cooked:" + day + ":dinner";
-        const record = JSON.parse(localStorage.getItem(name));
+        const record = JSON.parse(Journal.value(name));
         const previousRecord = JSON.stringify({ id, ingredientRevision: 1, used: [[ingredient, previous]] });
         const archive = JSON.stringify({ format: "dabbara-backup", version: 2, entries: { [name]: previousRecord } });
         return {
-          stock: localStorage.getItem("stock:" + ingredient),
+          stock: Journal.value("stock:" + ingredient),
           used: record.used.find(([item]) => item === ingredient)[1],
           revision: record.ingredientRevision,
           previousStillValid: Backup.read(archive)[0][1] === previousRecord,
@@ -812,7 +1002,8 @@ async function verifyAuditedQuantities(browser, url) {
         stock: String(initial - required), used: required, revision: 2, previousStillValid: true,
       });
       await cooked.uncheck();
-      assert.equal(await page.evaluate((ingredient) => localStorage.getItem("stock:" + ingredient), ingredient), String(initial));
+      await page.waitForFunction(() => !Journal.preparation(key(date), "dinner"));
+      assert.equal(await page.evaluate((ingredient) => Journal.value("stock:" + ingredient), ingredient), String(initial));
     } finally {
       await context.close();
     }
@@ -826,7 +1017,9 @@ async function verifyRecipeCatalog(browser, url) {
     await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
     const page = await context.newPage();
     await page.clock.setFixedTime(stamp);
+    page.on("dialog", (dialog) => dialog.accept());
     await page.goto(url);
+    await page.locator(".meal").first().waitFor();
     assert.equal(await page.evaluate(() => R.length), 37);
     const evidence = await page.evaluate(() => {
       const data = structuredClone(RECIPE_DATA);
@@ -854,18 +1047,20 @@ async function verifyRecipeCatalog(browser, url) {
     assert.deepEqual(evidence, { totals: { rice: 40 }, oldLimits: [["rice", 10]], counts: 10 });
 
     // A catalogue entry absent from the legacy rotation still feeds planning and stock.
-    await page.evaluate(() => {
-      localStorage.setItem("meal:" + key(date), "3");
-      localStorage.setItem("stock:greenBean", "600");
+    await page.evaluate(async () => {
+      await Journal.commit("preference", key(date), { name: "meal:" + key(date), value: "3" });
+      await Journal.commit("recount", key(date), { ingredient: "greenBean", quantity: 600 });
     });
     await page.reload();
     assert.match(await page.locator(".meal").last().innerText(), /لوبيا خضرا/);
     await page.locator('[data-slot="dinner"]').check();
-    assert.equal(await page.evaluate(() => localStorage.getItem("stock:greenBean")), "0");
-    const roundTrip = await page.evaluate(() => Backup.read(Backup.exportData(localStorage)));
-    assert(roundTrip.some(([key, value]) => key.startsWith("cooked:") && JSON.parse(value).id === 3));
+    await page.waitForFunction(() => Journal.preparation(key(date), "dinner"));
+    assert.equal(await page.evaluate(() => Journal.value("stock:greenBean")), "0");
+    const roundTrip = await page.evaluate(() => Journal.readArchive(Journal.exportData()).candidate.values);
+    assert(Object.entries(roundTrip).some(([key, value]) => key.startsWith("cooked:") && JSON.parse(value).id === 3));
     await page.locator('[data-slot="dinner"]').uncheck();
-    assert.equal(await page.evaluate(() => localStorage.getItem("stock:greenBean")), "600");
+    await page.waitForFunction(() => !Journal.preparation(key(date), "dinner"));
+    assert.equal(await page.evaluate(() => Journal.value("stock:greenBean")), "600");
     await go(page, "Courses");
     assert.match(await page.locator("#app").innerText(), /Haricots verts/);
     assert.match(await page.locator("#app").innerText(), /estimation partielle/);
@@ -873,6 +1068,8 @@ async function verifyRecipeCatalog(browser, url) {
     const extension = await browser.newContext({ serviceWorkers: "block" });
     try {
       await extension.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+      await extension.route("**/fixture-bootstrap.html", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<p>Test de référentiel</p>" }));
       await extension.route("**/recipe-data.js", async (route) => {
         const source = await fs.readFile(path.join(__dirname, "recipe-data.js"), "utf8");
         await route.fulfill({ contentType: "text/javascript", body: source + `
@@ -881,6 +1078,21 @@ async function verifyRecipeCatalog(browser, url) {
           });` });
       });
       const extendedPage = await extension.newPage();
+      await extendedPage.goto(url + "/fixture-bootstrap.html");
+      const fixture = await page.evaluate(() => ({
+        opening: {}, legacy: {}, values: {}, events: [], stockCounts: {},
+        preparations: {}, receipts: {}, reconciliations: {},
+      }));
+      await extendedPage.evaluate((state) => new Promise((resolve, reject) => {
+        const request = indexedDB.open("dabbara-journal", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("journal");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const transaction = request.result.transaction("journal", "readwrite");
+          transaction.objectStore("journal").put(state, "household");
+          transaction.oncomplete = () => { request.result.close(); resolve(); };
+        };
+      }), fixture);
       await extendedPage.goto(url + "/#recettes");
       await extendedPage.locator('[data-cat="chicken"]').click();
       await extendedPage.getByRole("button", { name: "Fixture de référentiel" }).click();
@@ -904,6 +1116,7 @@ async function verifyMidnight(browser, url) {
   try {
     await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
     const page = await context.newPage();
+    page.on("dialog", (dialog) => dialog.accept());
     await page.clock.install({ time: beforeMidnight });
     await page.goto(url);
     await go(page, "Courses");
@@ -921,14 +1134,16 @@ async function verifyMidnight(browser, url) {
     await page.reload();
     assert.equal(await menuDate(page).inputValue(), "2026-12-05");
     await page.locator('[data-slot="breakfast"]').check();
+    await page.waitForFunction(() => Journal.preparation(key(date), "breakfast"));
     const readCooked = (value) => page.evaluate((value) =>
-      localStorage.getItem("cooked:" + value + ":breakfast"), value);
+      Journal.value("cooked:" + value + ":breakfast"), value);
     assert(await readCooked("2026-12-05"));
     assert.equal(await readCooked("2026-12-04"), null);
     await go(page, "Courses");
     assert.match(await page.locator(".week-label").innerText(), /21\/11\/2026/);
 
     const selected = await context.newPage();
+    selected.on("dialog", (dialog) => dialog.accept());
     await selected.clock.install({ time: beforeMidnight });
     await selected.goto(url);
     await menuDate(selected).fill("2026-12-03");
@@ -940,6 +1155,8 @@ async function verifyMidnight(browser, url) {
     await selected.reload();
     assert.equal(await menuDate(selected).inputValue(), "2026-12-03");
     await selected.locator('[data-slot="breakfast"]').check();
+    await selected.waitForFunction(() => Journal.preparation(key(date), "breakfast"));
+    await page.evaluate(() => Journal.refresh());
     assert(await readCooked("2026-12-03"));
     await go(selected, "Courses");
     assert.match(await selected.locator(".week-label").innerText(), /05\/12\/2026/);
@@ -1050,6 +1267,7 @@ async function verifyNavigation(browser, url) {
         "Mobile screenshots and overflow checks passed at " + width + " px",
       );
     }
+    await verifyJournal(browser, server.url);
     await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);
     await verifyBackup(browser, server.url);

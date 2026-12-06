@@ -26,7 +26,7 @@ const index = (d) =>
   );
 const mod = (n, m) => ((n % m) + m) % m;
 const dinner = (d) =>
-  get(Number(localStorage.getItem("meal:" + key(d))))?.id ??
+  get(Number(Journal.value("meal:" + key(d))))?.id ??
   dinners[mod(index(d), dinners.length)];
 const meals = (d) => [breakfasts[mod(index(d), breakfasts.length)], dinner(add(d, -1)), dinner(d)];
 const week = (d) => add(d, -mod(d.getDay() + 1, 7));
@@ -77,7 +77,7 @@ function shoppingProgress(w) {
   let entries = Object.entries(totals(w)).filter(([k, q]) => need(k, q) > 0),
     done = entries.filter(
       ([k, q]) =>
-        localStorage.getItem("buy:" + key(w) + ":" + k) === String(need(k, q)),
+        Journal.value("buy:" + key(w) + ":" + k) === String(need(k, q)),
     ).length;
   return (
     '<section class="shopping-progress"><b>' +
@@ -91,13 +91,19 @@ function shoppingProgress(w) {
 }
 function budgetValues(w) {
   return {
-    target: Math.max(0, Number(localStorage.getItem("budget") ?? 50) || 0),
-    spent: Math.max(0, Number(localStorage.getItem("spent:" + key(w))) || 0),
+    target: Math.max(0, Number(Journal.value("budget") ?? 50) || 0),
+    spent: Math.max(0, Number(Journal.value("spent:" + key(w))) || 0),
   };
 }
 
 function budgetSummary(w) {
-  const { target, spent } = budgetValues(w);
+  const { target, spent: manual } = budgetValues(w);
+  const { knownCents, receipts, incomplete, residualCents, manualCents } = Journal.budget(key(w));
+  const uncertain = incomplete || (receipts > 0 && manualCents !== null && residualCents === null);
+  const spent = receipts ? (knownCents + (residualCents ?? 0)) / 100 : manual;
+  const sources = receipts ? "<p>Reçus connus : " + (knownCents / 100).toFixed(2) +
+    " € · Saisie manuelle : " + (manualCents === null ? "—" : manual.toFixed(2) + " €") +
+    (residualCents === null ? "" : " · Résiduel rapproché : " + (residualCents / 100).toFixed(2) + " €") + "</p>" : "";
   const progress = Math.min(
     100,
     target ? (spent / target) * 100 : spent ? 100 : 0,
@@ -105,14 +111,14 @@ function budgetSummary(w) {
   return (
     '<section class="summary budget-summary" aria-label="Bilan de la semaine">' +
     "<small>Budget restant</small><strong>" +
-    (target - spent).toFixed(2) +
-    " €</strong>" +
+    (uncertain ? "Indéterminé" : (target - spent).toFixed(2) + " €") +
+    "</strong>" + sources +
     '<div class="progress" aria-hidden="true"><span style="width:' +
     progress +
     '%"></span></div>' +
     '<dl class="budget-figures"><div><dt>Dépenses réelles</dt><dd>' +
-    spent.toFixed(2) +
-    " €</dd></div><div><dt>Budget cible</dt><dd>" +
+    (uncertain ? "Total indéterminé" : spent.toFixed(2) + " €") +
+    "</dd></div><div><dt>Budget cible</dt><dd>" +
     target.toFixed(2) +
     " €</dd></div></dl></section>"
   );
@@ -491,7 +497,7 @@ function totals(w) {
   return RecipeCatalog.sumIngredients(upcomingRecipes(w));
 }
 function stock(k) {
-  return Math.max(0, Number(localStorage.getItem("stock:" + k)) || 0);
+  return Math.max(0, Number(Journal.value("stock:" + k)) || 0);
 }
 function need(k, q) {
   return Math.max(0, q - stock(k));
@@ -509,26 +515,57 @@ function cookedKey(d, slot) {
   return "cooked:" + key(d) + ":" + slot;
 }
 function cooked(d, slot) {
-  return localStorage.getItem(cookedKey(d, slot)) !== null;
+  return Journal.value(cookedKey(d, slot)) !== null;
 }
-function toggleCook(slot, id, on) {
-  let k = cookedKey(menuDate(), slot),
-    old = localStorage.getItem(k);
-  if (on && old === null) {
-    const recipe = get(id);
-    const used = recipe.ingredients.map(([item, q]) => [item, Math.min(stock(item), q)]);
-    for (let [item, q] of used)
-      localStorage.setItem("stock:" + item, stock(item) - q);
-    localStorage.setItem(k, JSON.stringify({ id, used, ingredientRevision: recipe.ingredientRevision }));
-  } else if (!on && old !== null) {
-    for (let [item, q] of JSON.parse(old).used)
-      localStorage.setItem("stock:" + item, stock(item) + q);
-    localStorage.removeItem(k);
+function journalMessage(message) {
+  const status = document.querySelector("#journal-status");
+  status.hidden = !message;
+  status.textContent = message;
+}
+
+function showJournalError(error) {
+  journalMessage(error.message);
+}
+
+async function toggleCook(slot, id, on) {
+  const day = key(menuDate());
+  try {
+    if (on) {
+      const recipe = get(id);
+      let shortage = Journal.previewShortage(recipe);
+      const operation = crypto.randomUUID();
+      while (true) {
+        if (shortage.length) {
+          const details = shortage.map(([item, amount]) =>
+            ingredientLabel(item) + " : " + fmt(amount) + " " + CATALOG[item][1]).join("\n");
+          if (!window.confirm("Stock insuffisant :\n" + details + "\nConfirmer le repas préparé ?")) return;
+        }
+        try {
+          await Journal.commit("prepare", day, { slot, recipeId: id,
+            revision: recipe.ingredientRevision, confirmedShortage: shortage }, operation);
+          break;
+        } catch (error) {
+          if (!error.shortage) throw error;
+          shortage = error.shortage;
+          if (!shortage.length && !window.confirm("Le stock couvre désormais le besoin. Confirmer le repas préparé ?"))
+            return;
+        }
+      }
+    } else {
+      const name = "cooked:" + day + ":" + slot;
+      const legacy = Journal.value(name);
+      const preparation = Journal.preparation(day, slot);
+      if (legacy !== null)
+        await Journal.commit("cancelPreparation", day, {
+          slot, expectedPreparation: preparation, expectedLegacy: preparation ? null : legacy,
+        });
+    }
+  } catch (error) {
+    showJournalError(error);
+  } finally {
+    render();
+    app.querySelector('[data-slot="' + slot + '"]')?.focus({ preventScroll: true });
   }
-  render();
-  app
-    .querySelector('[data-slot="' + slot + '"]')
-    ?.focus({ preventScroll: true });
 }
 const mealLabels = [
   "فطور الصباح",
@@ -742,15 +779,17 @@ function selectDate(value) {
     ?.focus({ preventScroll: true });
 }
 
-function changeDinner() {
+async function changeDinner() {
   const selected = menuDate();
   if (cooked(selected, "dinner")) return;
-  localStorage.setItem(
-    "meal:" + key(selected),
-    dinners[mod(dinners.indexOf(dinner(selected)) + 1, dinners.length)],
-  );
-  render();
-  app.querySelector(".change-dinner")?.focus({ preventScroll: true });
+  try {
+    await Journal.commit("preference", key(selected), { name: "meal:" + key(selected),
+      value: String(dinners[mod(dinners.indexOf(dinner(selected)) + 1, dinners.length)]) });
+    render();
+    app.querySelector(".change-dinner")?.focus({ preventScroll: true });
+  } catch (error) {
+    showJournalError(error);
+  }
 }
 
 function todayScreen() {
@@ -799,10 +838,16 @@ function planningScreen(w) {
   );
 }
 
-function updateShopping(input) {
-  localStorage.setItem(input.dataset.key, input.checked ? input.value : "");
-  app.querySelector(".shopping-progress").outerHTML = shoppingProgress(
-    week(period),
+async function updateShopping(input) {
+  try {
+    await Journal.commit("preference", key(week(period)),
+      { name: input.dataset.key, value: input.checked ? input.value : "" });
+  } catch (error) {
+    input.checked = !input.checked;
+    showJournalError(error);
+  }
+  app.querySelector(".shopping-progress")?.replaceWith(
+    document.createRange().createContextualFragment(shoppingProgress(week(period))),
   );
 }
 
@@ -837,7 +882,7 @@ function courses(w) {
                 '" data-key="' +
                 storageKey +
                 '" onchange="updateShopping(this)" ' +
-                (localStorage.getItem(storageKey) === String(required)
+                (Journal.value(storageKey) === String(required)
                   ? "checked"
                   : "") +
                 "><span>" +
@@ -863,10 +908,24 @@ function courses(w) {
   );
 }
 
-function saveQuantity(input) {
+async function saveQuantity(input) {
   const value = Math.max(0, input.valueAsNumber || 0);
-  localStorage.setItem(input.dataset.key, value);
-  input.value = value;
+  const name = input.dataset.key;
+  try {
+    if (name.startsWith("stock:")) {
+      await Journal.commit("recount", key(new Date()), {
+        ingredient: name.slice(6), quantity: value, expectedQuantity: Number(input.defaultValue),
+      });
+      input.defaultValue = String(value);
+    } else {
+      await Journal.commit("preference", key(week(period)), { name, value: String(value) });
+    }
+  } catch (error) {
+    await Journal.refresh().catch(() => {});
+    showJournalError(error);
+  }
+  input.defaultValue = Journal.value(name) ?? 0;
+  input.value = input.defaultValue;
   if (tab === 4)
     app.querySelector(".budget-summary").outerHTML = budgetSummary(week(period));
 }
@@ -921,6 +980,15 @@ function budgetScreen(w) {
   );
 }
 
+function downloadBackup(json, name) {
+  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name + "-" + key(new Date()) + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function setupBackup() {
   const file = app.querySelector("#backup-file");
   const status = app.querySelector("#backup-status");
@@ -928,15 +996,10 @@ function setupBackup() {
   const conflicts = app.querySelector("#backup-conflicts");
   let generation = 0;
 
-  app.querySelector("#export-backup").onclick = () => {
-    const blob = new Blob([Backup.exportData(localStorage)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "dabbara-" + key(new Date()) + ".json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  app.querySelector("#export-backup").onclick = () =>
+    downloadBackup(Journal.exportData(), "dabbara-journal");
+  app.querySelector("#export-legacy").onclick = () =>
+    downloadBackup(Backup.exportData(localStorage), "dabbara-ancienne-version");
 
   file.onchange = async () => {
     const selection = ++generation;
@@ -947,9 +1010,29 @@ function setupBackup() {
     const chosen = file.files[0];
     if (!chosen) return;
     try {
-      const entries = Backup.read(await chosen.text());
+      const archive = Journal.readArchive(await chosen.text());
       if (selection !== generation) return;
-      const plan = Backup.preview(localStorage, entries);
+      if (archive.candidate) {
+        const identical = Journal.matches(archive.candidate);
+        const canRestore = !identical && Journal.isEmpty();
+        status.textContent = identical ? "Ce journal est déjà restauré." :
+          canRestore ? archive.candidate.events.length + " opération(s) à restaurer." :
+            "Ce journal diffère du journal local. Utilisez un profil de navigateur vide.";
+        confirm.hidden = !canRestore;
+        confirm.onclick = async () => {
+          confirm.hidden = true;
+          try {
+            await Journal.restoreArchive(archive.candidate);
+            render();
+            app.querySelector("#backup-status").textContent = "Journal restauré.";
+          } catch (error) {
+            status.textContent = error.message;
+          }
+        };
+        return;
+      }
+      const entries = archive.legacy;
+      const plan = Backup.preview(Journal.storageView, entries);
       status.textContent = plan.additions.length + " ajout(s) · " +
         plan.identical + " identique(s) · " + plan.conflicts.length + " conflit(s)";
       for (const name of plan.conflicts) {
@@ -962,10 +1045,12 @@ function setupBackup() {
         return;
       }
       confirm.hidden = !plan.additions.length;
-      confirm.onclick = () => {
+      confirm.onclick = async () => {
         confirm.hidden = true;
         try {
-          const count = Backup.restore(localStorage, entries, plan.additions);
+          await Journal.commit("importLegacy", key(new Date()),
+            { entries: Object.fromEntries(entries), additions: plan.additions });
+          const count = plan.additions.length;
           render();
           const result = app.querySelector("#backup-status");
           result.textContent = count + " entrée(s) restaurée(s).";
@@ -1001,6 +1086,7 @@ function profile(w) {
     '<article class="backup-panel"><h2>Sauvegarde locale</h2>' +
     '<p id="device-status" role="status"></p>' +
     '<button id="export-backup">Exporter la sauvegarde</button>' +
+    '<button id="export-legacy">Exporter les données de l’ancienne version</button>' +
     '<label for="backup-file">Choisir une sauvegarde à restaurer</label>' +
     '<input id="backup-file" type="file" accept=".json,application/json">' +
     '<p id="backup-status" tabindex="-1" role="status"></p><ul id="backup-conflicts"></ul>' +
@@ -1096,23 +1182,55 @@ entry = history.state?.route
   : { route: initialRoute, key: crypto.randomUUID(), backSteps: 0 };
 history.replaceState(entry, "");
 history.scrollRestoration = "manual";
+let journalReady = false;
 window.addEventListener("popstate", (event) => {
+  if (!journalReady) return;
   saveNavigationContext();
   showEntry(event.state?.route
     ? { ...event.state, route: readRoute() }
     : { route: readRoute(), key: crypto.randomUUID(), backSteps: 0 });
 });
-showEntry(entry, false);
-refreshCalendar();
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshCalendar();
-});
-window.addEventListener("pageshow", refreshCalendar);
-if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-  navigator.serviceWorker.addEventListener("controllerchange", DeviceStatus.inspect);
+async function startApp() {
+  try {
+    let worker;
+    if ("serviceWorker" in navigator) {
+      const registration = await navigator.serviceWorker.register("sw.js").catch(() => null);
+      if (registration) {
+        worker = registration.active ?? await new Promise((resolve) => {
+          const timeout = setTimeout(() => resolve(null), 5000);
+          navigator.serviceWorker.ready.then((ready) => {
+            clearTimeout(timeout);
+            resolve(ready.active);
+          });
+        });
+        navigator.serviceWorker.addEventListener("controllerchange", DeviceStatus.inspect);
+      }
+    }
+    await Journal.start(worker);
+    journalReady = true;
+    entry = { ...entry, route: readRoute() };
+    Journal.onChange(() => journalMessage(Journal.status()));
+    journalMessage(Journal.status());
+    showEntry(entry, false);
+    refreshCalendar();
+    DeviceStatus.inspect();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        Journal.refresh().catch(showJournalError);
+        refreshCalendar();
+      }
+    });
+    window.addEventListener("pageshow", refreshCalendar);
+  } catch (error) {
+    showJournalError(error);
+    app.innerHTML = '<button id="retry-journal">Recharger Dabbara</button>' +
+      '<button id="recovery-export">Exporter les données locales historiques</button>';
+    app.querySelector("#retry-journal").onclick = () => location.reload();
+    app.querySelector("#recovery-export").onclick = () =>
+      downloadBackup(Backup.exportData(localStorage), "dabbara-ancienne-version");
+  }
 }
-DeviceStatus.inspect();
+startApp();
 function pricesPanel() {
   app.innerHTML =
     '<section lang="fr" dir="ltr">' + contextualBack() + '<h1>Comparateur de prix</h1><p>Aucune recherche automatique. Sélectionne un ingrédient puis un magasin.</p><div id="authbox"></div><article><select id="ingredient" aria-label="Ingrédient"></select><select id="retailer" aria-label="Magasin"><option value="leclerc">Leclerc</option><option value="auchan">Auchan</option></select><button id="refreshPrices">Actualiser les prix</button><p id="priceStatus" role="status"></p><div id="priceResults"></div></article></section>';

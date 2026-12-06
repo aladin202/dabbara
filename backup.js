@@ -19,13 +19,25 @@ const Backup = (() => {
 
   function validValue(name, value) {
     if (typeof value !== "string") return false;
+    const [kind, date] = name.split(":");
+    if ((kind === "spent" || kind === "buy") && key(week(parseDate(date))) !== date)
+      return false;
     if (name.startsWith("meal:")) return recipeId(Number(value)) && Object.hasOwn(ING, value);
     if (!name.startsWith("cooked:")) return quantity(Number(value));
     try {
       const meal = JSON.parse(value);
-      return recipeId(meal?.id) && Array.isArray(meal.used) &&
-        meal.used.every((entry) => Array.isArray(entry) && entry.length === 2 &&
-          catalogItem(entry[0]) && quantity(entry[1]));
+      // Format 1 uses the ingredient quantities shared by releases V4–V7.
+      // Preserve these limits in a version-specific catalog before changing ING.
+      if (!recipeId(meal?.id) || !Object.hasOwn(ING, meal.id) || !Array.isArray(meal.used))
+        return false;
+      const limits = new Map(ING[meal.id]);
+      return meal.used.every((entry) => {
+        if (!Array.isArray(entry) || entry.length !== 2) return false;
+        const [item, used] = entry;
+        if (!limits.has(item) || !quantity(used) || used > limits.get(item)) return false;
+        limits.delete(item);
+        return true;
+      });
     } catch {
       return false;
     }

@@ -4,7 +4,7 @@
 
 Dans Profil, exporter le fichier JSON puis le sélectionner dans le navigateur de destination. La prévisualisation indique le nombre d’ajouts, de valeurs identiques et de conflits. L’import ne modifie que les clés Dabbara absentes, après confirmation. Si une valeur diffère, le lot est refusé et les clés en conflit sont affichées. Un profil vide permet d’ouvrir ce fichier sans remplacer les données du profil courant. Un second import du même fichier ne crée aucun ajout.
 
-Le format 1 reprend les clés métier historiques du stockage local. La mise à jour de l’application conserve ces clés et ne déclenche aucune réécriture. Les fichiers de sauvegarde contiennent les données locales du foyer. L’application les lit dans le navigateur.
+Le format 1 reprend les clés métier historiques du stockage local. À l’import, les semaines de budget et de courses doivent commencer un samedi. Pour un repas cuisiné, chaque ingrédient consommé doit apparaître une seule fois, appartenir à la recette et respecter sa quantité maximale historique. Le format 1 utilise les quantités communes à V4–V7. Avant de modifier ces quantités, conserver le référentiel de validation du format 1 et versionner le nouveau schéma. La mise à jour de l’application conserve ces clés et ne déclenche aucune réécriture. Les fichiers de sauvegarde contiennent les données locales du foyer. L’application les lit dans le navigateur.
 
 ## Prix et version
 

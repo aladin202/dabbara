@@ -320,7 +320,17 @@ async function verifyUpdate(browser, server, version, previous) {
     );
     assert.deepEqual(await readData(), expected);
     assert.deepEqual(
-      await page.evaluate(() => JSON.parse(Backup.exportData(localStorage)).entries),
+      await page.evaluate(() => {
+        const entries = Backup.read(Backup.exportData(localStorage));
+        const restored = new Map();
+        const destination = {
+          getItem: (name) => restored.get(name) ?? null,
+          setItem: (name, value) => restored.set(name, value),
+        };
+        const { additions } = Backup.preview(destination, entries);
+        Backup.restore(destination, entries, additions);
+        return Object.fromEntries(restored);
+      }),
       expected,
     );
     console.log(
@@ -713,6 +723,24 @@ async function verifyBackup(browser, url) {
     await status.filter({ hasText: "1 conflit(s)" }).waitFor();
     assert(await restore.isHidden());
     assert.equal(await read("stock:rice"), null);
+    const dinnerKey = "cooked:2026-12-05:dinner";
+    const inconsistent = [
+      ["spent:2026-12-06", "42"],
+      ["buy:2026-12-06:rice", "250"],
+      [dinnerKey, JSON.stringify({ id: 19, used: [["chicken", 250], ["chicken", 250]] })],
+      [dinnerKey, JSON.stringify({ id: 19, used: [["chicken", 250]] })],
+      [dinnerKey, JSON.stringify({ id: 19, used: [["salmon", 100], ["salmon", 100]] })],
+      [dinnerKey, JSON.stringify({ id: 19, used: [["salmon", 301]] })],
+    ];
+    const beforeRejectedImports = await page.evaluate(() => ({ ...localStorage }));
+    for (const [name, value] of inconsistent) {
+      await fileInput.setInputFiles([]);
+      await status.waitFor({ state: "hidden" });
+      await upload({ ...exported, entries: { "stock:rice": "250", [name]: value } });
+      await status.filter({ hasText: "Impossible de lire" }).waitFor();
+      assert(await restore.isHidden(), name);
+      assert.deepEqual(await page.evaluate(() => ({ ...localStorage })), beforeRejectedImports);
+    }
     const compatible = { ...exported, entries: { budget: "77", "stock:rice": "250" } };
     await upload(compatible);
     await status.filter({ hasText: "1 ajout(s)" }).waitFor();

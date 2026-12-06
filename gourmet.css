@@ -171,7 +171,19 @@ article,
   min-height: 53px;
 }
 #nav button.active {
-  background: var(--accent);
+  position: relative;
+  background: #251e16;
+  color: #f0bd73;
+}
+#nav button.active::before {
+  content: "";
+  position: absolute;
+  inset: 2px 0 auto;
+  width: 15px;
+  height: 2px;
+  margin-inline: auto;
+  border-radius: 2px;
+  background: var(--gold);
 }
 #nav svg {
   display: block;
@@ -550,16 +562,29 @@ article,
   gap: 6px;
 }
 .cook-ingredients {
-  background: #181818;
+  background: #1b1814;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding-inline: 8px;
+  border-radius: 12px;
+  padding: 8px 10px;
+  margin-block: 8px;
 }
-.cook-ingredients summary {
-  min-height: 44px;
-  align-content: center;
-  cursor: pointer;
+.cook-ingredients h2 {
   color: #f4be75;
+  font-size: 0.87rem;
+}
+.cook-ingredients ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin-block: 4px 0;
+  padding-inline-start: 17px;
+}
+.cook-ingredients li {
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.cook-ingredients li:only-child {
+  grid-column: 1 / -1;
 }
 .timer-presets {
   display: grid;
@@ -579,4 +604,83 @@ article,
 }
 .gallery-card .metrics {
   font-size: 0.72rem;
+}
+
+.ingredient-translation {
+  color: var(--muted);
+  white-space: nowrap;
+}
+#ingredient {
+  width: 100%;
+}
+.profile-period {
+  display: block;
+  margin-bottom: 8px;
+}
+.budget-period {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.budget-period .week-nav {
+  margin: 0;
+  direction: rtl;
+}
+.budget-period button {
+  padding-inline: 7px;
+  font-size: 0.73rem;
+}
+.budget-summary {
+  padding: 12px 14px;
+}
+.budget-summary strong {
+  font-size: 2.05rem;
+  overflow-wrap: anywhere;
+}
+.budget-summary .progress {
+  margin-block: 9px;
+}
+.budget-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.budget-figures div + div {
+  border-inline-start: 1px solid #705637;
+  padding-inline-start: 10px;
+}
+.budget-figures dt {
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+.budget-figures dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.budget-fields {
+  padding-block: 4px;
+}
+.budget-estimate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+}
+.budget-estimate strong {
+  color: #f0bd73;
+}
+.budget-estimate small {
+  grid-column: 1 / -1;
+}
+.profile-actions button {
+  text-align: start;
+}
+.profile-actions svg {
+  color: var(--gold);
+  margin-inline-end: 4px;
 }

@@ -105,6 +105,10 @@ async function snapshots(browser, url, width, isBaseline) {
   await page.locator(".cook-launch").click();
   await save("05-cooking");
   if (!isBaseline) {
+    await page.getByRole("button", { name: "التالي" }).click();
+    await save("11-cooking-step-2");
+  }
+  if (await page.locator("nav").isHidden()) {
     await page.getByRole("button", { name: "Retour à la recette" }).click();
     await page.getByRole("button", { name: "Retour", exact: true }).click();
   }
@@ -132,7 +136,7 @@ async function verifyUpdate(browser, server) {
     await page.waitForFunction(
       async () =>
         Boolean(navigator.serviceWorker.controller) &&
-        (await caches.keys()).includes("dabbara-v4"),
+        (await caches.keys()).includes("dabbara-v5"),
     );
     await page.evaluate(() => localStorage.setItem("budget", "77"));
     server.setRoot(__dirname);
@@ -141,7 +145,7 @@ async function verifyUpdate(browser, server) {
     );
     await page.waitForFunction(async () => {
       const keys = await caches.keys();
-      return keys.includes("dabbara-v5") && !keys.includes("dabbara-v4");
+      return keys.includes("dabbara-v6") && !keys.includes("dabbara-v5");
     });
     await page.reload();
     assert.equal(await page.locator("#brand").count(), 1);
@@ -149,7 +153,7 @@ async function verifyUpdate(browser, server) {
       await page.evaluate(() => localStorage.getItem("budget")),
       "77",
     );
-    console.log("PWA update v4 → v5 passed; localStorage retained");
+    console.log("PWA update v5 → v6 passed; localStorage retained");
   } finally {
     server.setRoot(__dirname);
     await context.close();
@@ -169,10 +173,13 @@ async function verify(url, profile) {
     const page = await context.newPage();
     const errors = [];
     const external = [];
+    const priceQueries = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, async (route) => {
       const request = route.request();
       external.push(request.url());
+      if (request.url().includes("grocery-prices"))
+        priceQueries.push(request.postDataJSON().query);
       const payload = request.url().includes("/auth/")
         ? { access_token: "test-token" }
         : { data: { products: [] } };
@@ -269,6 +276,9 @@ async function verify(url, profile) {
           (button) => button.getBoundingClientRect().bottom <= innerHeight,
         ),
     );
+    const recipeText = await page.locator(".recipe-detail").innerText();
+    assert.equal([...recipeText.matchAll(/390 kcal/g)].length, 1);
+    assert.equal([...recipeText.matchAll(/25غ بروتين/g)].length, 1);
     const originalIngredients = await page
       .locator(".ingredient bdi")
       .allTextContents();
@@ -284,6 +294,8 @@ async function verify(url, profile) {
     await page.locator("#recipeSearch").fill("");
     await page.locator('[data-cat="all"]').click();
 
+    const stepsByRecipe = await page.evaluate(() => COOK_STEPS);
+    let checkedSteps = 0;
     for (let id = 1; id <= 37; id++) {
       await page.locator('.gallery-card[onclick="recipe(' + id + ')"]').click();
       const ingredient = page.locator(".ingredient input").first();
@@ -291,18 +303,43 @@ async function verify(url, profile) {
       await ingredient.check();
       await page.locator(".cook-launch").click();
       const actions = page.locator("[data-action]");
-      assert(await actions.count(), "no cooking actions in recipe " + id);
-      await actions.first().check();
       const next = page.getByRole("button", { name: "التالي" });
-      if (await next.count()) {
-        await next.click();
-        await page.getByRole("button", { name: "السابق" }).click();
-        assert(await actions.first().isChecked());
+      const steps = stepsByRecipe[id];
+      assert(steps.length > 1, "recipe " + id + " needs successive steps");
+
+      for (const [index, step] of steps.entries()) {
+        assert.equal(
+          await page.locator(".cook-progress").getAttribute("aria-valuenow"),
+          String(index + 1),
+        );
+        assert.deepEqual(
+          await actions.locator("..").locator("bdi").allTextContents(),
+          step.actions,
+        );
+        assert.deepEqual(
+          await page.locator(".cook-ingredients li").allTextContents(),
+          step.ingredients,
+        );
+        assert(!(await actions.first().isChecked()));
+        assert(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        );
+        checkedSteps++;
+        if (index === 0) {
+          await actions.first().check();
+          await next.click();
+          await page.getByRole("button", { name: "السابق" }).click();
+          assert(await actions.first().isChecked());
+        }
+        if (index + 1 < steps.length) await next.click();
       }
-      await page.getByRole("button", { name: "Retour à la recette" }).click();
+      await page.getByRole("button", { name: "تمّ", exact: true }).click();
       assert(await ingredient.isChecked());
       await page.getByRole("button", { name: "Retour", exact: true }).click();
     }
+    console.log("All 37 recipes and " + checkedSteps + " guided steps passed");
 
     await page.locator('.gallery-card[onclick="recipe(32)"]').click();
     await page.locator(".cook-launch").click();
@@ -324,6 +361,26 @@ async function verify(url, profile) {
     await page.getByRole("button", { name: "Retour", exact: true }).click();
 
     await go(page, "Courses");
+    const coverage = await page.evaluate(() => ({
+      catalog: Object.keys(CATALOG).sort(),
+      translations: Object.keys(ingredientTranslations).sort(),
+      allTunisian: Object.values(ingredientTranslations).every((value) =>
+        /\p{Script=Arabic}/u.test(value),
+      ),
+    }));
+    assert.deepEqual(coverage.catalog, coverage.translations);
+    assert(coverage.allTunisian);
+    assert.equal(
+      await page.locator(".shopping-row bdi[dir=rtl]").count(),
+      await page.locator(".shopping-row").count(),
+    );
+    console.log(
+      "Translation coverage: " +
+        coverage.translations.length +
+        "/" +
+        coverage.catalog.length +
+        " catalog IDs",
+    );
     const shopping = page.locator(".shopping-row input").first();
     const shoppingKey = await shopping.getAttribute("data-key");
     await shopping.check();
@@ -332,6 +389,10 @@ async function verify(url, profile) {
     );
     await go(page, "Profil");
     await page.getByRole("button", { name: "Stock", exact: true }).click();
+    assert.equal(
+      await page.locator(".stock-row bdi[dir=rtl]").count(),
+      coverage.catalog.length,
+    );
     await page.locator('[data-key="stock:steak"]').fill("123");
     await page.locator('[data-key="stock:steak"]').press("Tab");
     await go(page, "Profil");
@@ -352,6 +413,13 @@ async function verify(url, profile) {
     await go(page, "Courses");
     await page.getByRole("button", { name: "Prix", exact: true }).click();
     assert.equal(external.length, 0);
+    const options = await page.locator("#ingredient option").allTextContents();
+    assert(
+      options.length &&
+        options.every((option) => /\(.*\p{Script=Arabic}.*\)/u.test(option)),
+    );
+    const firstId = await page.locator("#ingredient").inputValue();
+    const expectedQuery = await page.evaluate((id) => CATALOG[id][0], firstId);
     await page.locator('[name="email"]').fill("fixture@example.test");
     await page.locator('[name="password"]').fill("fixture-password");
     await page.getByRole("button", { name: "Connexion", exact: true }).click();
@@ -366,6 +434,8 @@ async function verify(url, profile) {
       external.filter((url) => url.includes("grocery-prices")).length,
       1,
     );
+
+    assert.deepEqual(priceQueries, [expectedQuery]);
 
     const manifest = await page.evaluate(async () =>
       (await fetch("manifest.json")).json(),
@@ -389,6 +459,9 @@ async function verify(url, profile) {
       ),
     );
     assert.equal(await read("budget"), "77");
+    await page.locator(".cook-launch").click();
+    assert.equal(await page.locator(".cook-ingredients li").count(), 2);
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
     await image.evaluate((img) => {
       img.src = "./missing-image.webp";
     });

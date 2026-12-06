@@ -1,4 +1,4 @@
-const CACHE = "dabbara-v5";
+const CACHE = "dabbara-v6";
 const SHELL = [
   "./",
   "./index.html",
@@ -7,6 +7,8 @@ const SHELL = [
   "./app.js",
   "./recipes.js",
   "./ingredients.js",
+  "./ingredient-labels.js",
+  "./cooking-steps.js",
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",

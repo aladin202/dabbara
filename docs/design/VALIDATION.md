@@ -13,17 +13,9 @@ Les captures couvrent Aujourd’hui, Planning, Recettes, Détail, Mode Cuisine, 
 
 ## Exécuter les vérifications
 
-Depuis la racine du dépôt, avec Node.js et Chromium disponibles.
+Installer Playwright depuis la racine du dépôt avec `npm install --prefix /tmp/dabbara-tools playwright@1.65.2`. La commande actuelle se trouve dans la section Itération 2. Le scénario de validation utilise Chromium 156 et Playwright 1.65.2.
 
-```sh
-npm install --prefix /tmp/dabbara-tools playwright@1.65.2
-mkdir -p /tmp/dabbara-before
-git archive 7d7831d | tar -x -C /tmp/dabbara-before
-NODE_PATH=/tmp/dabbara-tools/node_modules CHROMIUM_PATH=/usr/bin/chromium \
-  SCREENSHOTS=/tmp/dabbara-captures BASELINE=/tmp/dabbara-before node gourmet-test.cjs
-```
-
-`BASELINE` active les captures avant et le contrôle de migration du service worker. `SCREENSHOTS` choisit le répertoire des captures. Le scénario de validation utilise Chromium 156 et Playwright 1.65.2.
+Résultats de la première itération.
 
 - Affichage mobile sans débordement horizontal aux trois largeurs et parcours des dix écrans.
 - Ouverture des 37 recettes, ingrédients cochables, navigation du Mode Cuisine, conservation des coches au retour et minuteur manuel avec arrêt, expiration et réinitialisation.
@@ -37,3 +29,23 @@ NODE_PATH=/tmp/dabbara-tools/node_modules CHROMIUM_PATH=/usr/bin/chromium \
 Les images WebP ont été créées pour Dabbara avec ImageGen, puis recadrées depuis quatre planches originales. Les noms dans `gourmet.js` associent les images aux plats et aux ingrédients. Les planches générées couvrent les plats, les ingrédients principaux du stock, puis les produits frais, sauces et légumes. Le fichier `assets/precache.json` liste les WebP livrés. Les illustrations d’ingrédients utilisent un pictogramme lorsqu’un visuel correspondant est indisponible.
 
 Les portions, la nutrition et les durées suivent les informations disponibles dans le code. Les évaluations et le favori de la maquette ne font pas partie des fonctionnalités de la base. Le contrôle PWA a été réalisé dans Chromium, sans installation manuelle sur un téléphone Android ou iOS. Les retours du fournisseur de prix restent simulés pendant les tests.
+
+## Itération 2 de la PR #1
+
+- **Mode Cuisine** — 148 étapes pour 37 recettes. Les phases longues suivent la préparation d’origine. Les préparations courtes sont découpées en gestes distincts. Chaque étape affiche ses actions et les ingrédients qu’elle utilise. Les fractions, pincées et indications « si besoin » suivent la source. Les conseils généraux et les accompagnements alternatifs restent dans la fiche.
+- **Courses, Stock et Prix** — 38 identifiants sur 38 couverts par le dictionnaire français–arabe tunisien. L’arabe est isolé en écriture RTL pour stabiliser la ponctuation et les unités. Le comparateur transmet toujours le libellé français d’origine.
+- **Détail** — les badges répétés sont retirés lorsque l’information figure déjà dans la fiche. Le texte source et les données des recettes restent identiques.
+- **Profil, Budget et navigation** — le reste de la semaine devient le premier indicateur, avec le budget cible et les dépenses réelles côte à côte. L’onglet courant est signalé par un trait doré et un fond discret.
+
+[Captures comparatives à 390 px de l’itération 2](screenshots/iteration2-390.webp). Les captures individuelles aux trois largeurs et le résultat de la suite sont réunis dans l’archive de livraison.
+
+Pour reproduire les captures avant/après et simuler la migration du cache v5 vers v6, utiliser le commit `db191d9` de l’itération 1 comme référence.
+
+```sh
+mkdir -p /tmp/dabbara-iteration1
+git archive db191d9 | tar -x -C /tmp/dabbara-iteration1
+NODE_PATH=/tmp/dabbara-tools/node_modules CHROMIUM_PATH=/usr/bin/chromium \
+  SCREENSHOTS=/tmp/dabbara-captures-v2 BASELINE=/tmp/dabbara-iteration1 node gourmet-test.cjs
+```
+
+La suite vérifie chaque phase du Mode Cuisine, la conservation des coches au retour, la fin de recette, les libellés bilingues et le libellé envoyé au comparateur simulé. L’installation sur téléphone physique reste à vérifier.

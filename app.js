@@ -954,6 +954,69 @@ function budgetScreen(w) {
   );
 }
 
+function setupBackup() {
+  const file = app.querySelector("#backup-file");
+  const status = app.querySelector("#backup-status");
+  const confirm = app.querySelector("#confirm-backup");
+  const conflicts = app.querySelector("#backup-conflicts");
+  let generation = 0;
+
+  app.querySelector("#export-backup").onclick = () => {
+    const blob = new Blob([Backup.exportData(localStorage)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "dabbara-" + key(new Date()) + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  file.onchange = async () => {
+    const selection = ++generation;
+    confirm.hidden = true;
+    confirm.onclick = null;
+    conflicts.replaceChildren();
+    status.textContent = "";
+    const chosen = file.files[0];
+    if (!chosen) return;
+    try {
+      const entries = Backup.read(await chosen.text());
+      if (selection !== generation) return;
+      const plan = Backup.preview(localStorage, entries);
+      status.textContent = plan.additions.length + " ajout(s) · " +
+        plan.identical + " identique(s) · " + plan.conflicts.length + " conflit(s)";
+      for (const name of plan.conflicts) {
+        const item = document.createElement("li");
+        item.textContent = name;
+        conflicts.append(item);
+      }
+      if (plan.conflicts.length) {
+        status.textContent += ". Aucune donnée restaurée : utilisez un profil de navigateur vide pour ouvrir cette sauvegarde.";
+        return;
+      }
+      confirm.hidden = !plan.additions.length;
+      confirm.onclick = () => {
+        confirm.hidden = true;
+        try {
+          const count = Backup.restore(localStorage, entries, plan.additions);
+          render();
+          const result = app.querySelector("#backup-status");
+          result.textContent = count + " entrée(s) restaurée(s).";
+          result.focus();
+        } catch (error) {
+          status.textContent = error.message;
+          file.value = "";
+        }
+      };
+    } catch (error) {
+      if (selection === generation)
+        status.textContent = error instanceof SyntaxError
+          ? "Le fichier ne contient pas de JSON valide."
+          : "Impossible de lire cette sauvegarde ou sa version.";
+    }
+  };
+}
+
 function profile(w) {
   return (
     '<section class="profile-screen" dir="ltr" lang="fr"><h1>Mon espace</h1>' +
@@ -967,7 +1030,14 @@ function profile(w) {
     icon("budget") +
     ' Budget</button><button onclick="goTo(5)">' +
     icon("stock") +
-    " Stock</button></div></section>"
+    " Stock</button></div>" +
+    '<article class="backup-panel"><h2>Sauvegarde locale</h2>' +
+    '<p id="device-status" role="status"></p>' +
+    '<button id="export-backup">Exporter la sauvegarde</button>' +
+    '<label for="backup-file">Choisir une sauvegarde à restaurer</label>' +
+    '<input id="backup-file" type="file" accept=".json,application/json">' +
+    '<p id="backup-status" tabindex="-1" role="status"></p><ul id="backup-conflicts"></ul>' +
+    '<button id="confirm-backup" hidden>Restaurer les ajouts</button></article></section>'
   );
 }
 
@@ -1022,6 +1092,8 @@ function render() {
       break;
     case 7:
       app.innerHTML = profile(w);
+      setupBackup();
+      DeviceStatus.show();
       break;
   }
 }
@@ -1069,8 +1141,11 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) refreshCalendar();
 });
 window.addEventListener("pageshow", refreshCalendar);
-if ("serviceWorker" in navigator)
+if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.serviceWorker.addEventListener("controllerchange", DeviceStatus.inspect);
+}
+DeviceStatus.inspect();
 function pricesPanel() {
   app.innerHTML =
     '<section lang="fr" dir="ltr">' + contextualBack() + '<h1>Comparateur de prix</h1><p>Aucune recherche automatique. Sélectionne un ingrédient puis un magasin.</p><div id="authbox"></div><article><select id="ingredient" aria-label="Ingrédient"></select><select id="retailer" aria-label="Magasin"><option value="leclerc">Leclerc</option><option value="auchan">Auchan</option></select><button id="refreshPrices">Actualiser les prix</button><p id="priceStatus" role="status"></p><div id="priceResults"></div></article></section>';
@@ -1087,6 +1162,10 @@ function pricesPanel() {
   const auth = document.querySelector("#authbox");
   const status = document.querySelector("#priceStatus");
   function authUI() {
+    if (GroceryAPI.simulated) {
+      auth.textContent = "Prix simulés · données fictives, sans connexion.";
+      return;
+    }
     auth.innerHTML = GroceryAPI.connected()
       ? '<button id="logoutPrice">Déconnexion</button>'
       : '<form id="priceLogin"><input name="email" type="email" placeholder="Email" required autocomplete="username"><input name="password" type="password" placeholder="Mot de passe" required autocomplete="current-password"><button>Connexion</button></form>';
@@ -1122,7 +1201,7 @@ function pricesPanel() {
       const products = data.data?.products;
       if (!Array.isArray(products))
         throw Error("Format de réponse non reconnu");
-      status.textContent =
+      status.textContent = GroceryAPI.simulated ? "Résultats simulés" :
         (data.dabbara?.cache_hit ? "Cache — " : "Recherche — ") +
         (data.dabbara?.fetched_at || "Date inconnue");
       for (const raw of products) {

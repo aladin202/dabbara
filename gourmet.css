@@ -698,3 +698,17 @@ article,
   color: var(--gold);
   margin-inline-end: 4px;
 }
+
+.backup-panel label {
+  display: block;
+  margin-top: 10px;
+}
+.backup-panel input[type="file"] {
+  max-width: 100%;
+}
+.backup-panel ul {
+  overflow-wrap: anywhere;
+}
+.backup-panel [hidden] {
+  display: none;
+}

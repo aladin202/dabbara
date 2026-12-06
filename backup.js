@@ -1,9 +1,8 @@
 const Backup = (() => {
   const format = "dabbara-backup";
-  const version = 1;
+  const version = 2;
   const invalid = () => new Error("Sauvegarde invalide ou version non prise en charge.");
   const catalogItem = (item) => typeof item === "string" && Object.hasOwn(CATALOG, item);
-  const recipeId = (id) => window.RECIPES.some((recipe) => recipe.id === id);
   const quantity = (value) => Number.isFinite(value) && value >= 0;
 
   function supportedKey(name) {
@@ -17,20 +16,29 @@ const Backup = (() => {
       (kind === "cooked" && ["breakfast", "dinner"].includes(item));
   }
 
-  function validValue(name, value) {
+  function validValue(name, value, backupVersion) {
     if (typeof value !== "string") return false;
     const [kind, date] = name.split(":");
     if ((kind === "spent" || kind === "buy") && key(week(parseDate(date))) !== date)
       return false;
-    if (name.startsWith("meal:")) return recipeId(Number(value)) && Object.hasOwn(ING, value);
+    if (kind === "meal")
+      return backupVersion === 1
+        ? Object.hasOwn(BACKUP_V1_LIMITS, value)
+        : Boolean(catalog.get(Number(value)));
     if (!name.startsWith("cooked:")) return quantity(Number(value));
     try {
       const meal = JSON.parse(value);
-      // Format 1 uses the ingredient quantities shared by releases V4–V7.
-      // Preserve these limits in a version-specific catalog before changing ING.
-      if (!recipeId(meal?.id) || !Object.hasOwn(ING, meal.id) || !Array.isArray(meal.used))
-        return false;
-      const limits = new Map(ING[meal.id]);
+      if (!Number.isSafeInteger(meal?.id) || !Array.isArray(meal.used)) return false;
+      const { id, ingredientRevision } = meal;
+      if (backupVersion === 1 && ingredientRevision !== undefined) return false;
+      // Remodelled recipes keep their old limits in the versioned backup format.
+      const quantities = ingredientRevision === undefined
+        ? (Object.hasOwn(BACKUP_V1_LIMITS, id) ? BACKUP_V1_LIMITS[id] : null)
+        : Number.isSafeInteger(ingredientRevision) && ingredientRevision > 0
+          ? RecipeCatalog.quantitiesForRevision(catalog.get(id), ingredientRevision)
+          : null;
+      if (!quantities) return false;
+      const limits = new Map(quantities);
       return meal.used.every((entry) => {
         if (!Array.isArray(entry) || entry.length !== 2) return false;
         const [item, used] = entry;
@@ -51,11 +59,11 @@ const Backup = (() => {
 
   function read(text) {
     const file = JSON.parse(text);
-    if (file?.format !== format || file.version !== version ||
+    if (file?.format !== format || ![1, version].includes(file.version) ||
         !file.entries || Object.getPrototypeOf(file.entries) !== Object.prototype)
       throw invalid();
     const entries = Object.entries(file.entries);
-    if (entries.some(([name, value]) => !supportedKey(name) || !validValue(name, value)))
+    if (entries.some(([name, value]) => !supportedKey(name) || !validValue(name, value, file.version)))
       throw invalid();
     return entries;
   }

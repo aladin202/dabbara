@@ -321,7 +321,10 @@ async function verifyUpdate(browser, server, version, previous) {
     assert.deepEqual(await readData(), expected);
     assert.deepEqual(
       await page.evaluate(() => {
-        const entries = Backup.read(Backup.exportData(localStorage));
+        const archive = JSON.parse(Backup.exportData(localStorage));
+        const entries = Backup.read(JSON.stringify({ ...archive, version: 1 }));
+        if (JSON.stringify(entries) !== JSON.stringify(Backup.read(JSON.stringify(archive))))
+          throw new Error("Les formats 1 et 2 diffèrent sur les données historiques");
         const restored = new Map();
         const destination = {
           getItem: (name) => restored.get(name) ?? null,
@@ -388,7 +391,7 @@ async function verify(url, profile) {
     assert(await page.evaluate(() => meals(date)[1] === dinner(add(date, -1))));
     const dateKey = await page.locator('input[type="date"]').inputValue();
     const item = await page.evaluate(() => {
-      const [item, used] = ING[meals(date)[0]][0];
+      const [item, used] = get(meals(date)[0]).ingredients[0];
       localStorage.setItem("stock:" + item, "999");
       return { item, used };
     });
@@ -410,7 +413,7 @@ async function verify(url, profile) {
       oldDinner,
     );
     const dinnerIngredient = await page.evaluate(() => {
-      const [item, used] = ING[meals(date)[2]][0];
+      const [item, used] = get(meals(date)[2]).ingredients[0];
       localStorage.setItem("stock:" + item, "999");
       return { item, used };
     });
@@ -472,7 +475,7 @@ async function verify(url, profile) {
     await page.locator("#recipeSearch").fill("");
     await page.locator('[data-cat="all"]').click();
 
-    const stepsByRecipe = await page.evaluate(() => COOK_STEPS);
+    const stepsByRecipe = await page.evaluate(() => Object.fromEntries(R.map((r) => [r.id, r.steps])));
     let checkedSteps = 0;
     for (let id = 1; id <= 37; id++) {
       await page.locator('.gallery-card[onclick="recipe(' + id + ')"]').click();
@@ -762,6 +765,82 @@ async function verifyBackup(browser, url) {
   }
 }
 
+async function verifyRecipeCatalog(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.clock.setFixedTime(stamp);
+    await page.goto(url);
+    assert.equal(await page.evaluate(() => R.length), 37);
+    const evidence = await page.evaluate(() => {
+      const data = structuredClone(RECIPE_DATA);
+      const synthetic = { ...data.recipes[12], id: 70, name: "Fixture de référentiel",
+        ingredientRevision: 2, previousIngredients: { 1: [["rice", 10]] },
+        ingredients: [["rice", 20]] };
+      data.recipes.push(synthetic);
+      const extended = RecipeCatalog.create(data);
+      const totals = RecipeCatalog.sumIngredients([extended.get(70), extended.get(70)]);
+      const oldLimits = RecipeCatalog.quantitiesForRevision(extended.get(70), 1);
+      assertCatalogRejected({ ...data, recipes: [...data.recipes, synthetic] });
+      assertCatalogRejected({ ...data, recipes: [ ...data.recipes.slice(0, -1),
+        { ...synthetic, ingredients: [["missingIngredient", 20]] } ] });
+      return { totals, oldLimits, counts: R.filter((r) => r.id <= 10 && r.ingredients.length).length };
+
+      function assertCatalogRejected(candidate) {
+        try {
+          RecipeCatalog.create(candidate);
+        } catch {
+          return;
+        }
+        throw new Error("Entrée incohérente acceptée par le référentiel");
+      }
+    });
+    assert.deepEqual(evidence, { totals: { rice: 40 }, oldLimits: [["rice", 10]], counts: 10 });
+
+    // A catalogue entry absent from the legacy rotation still feeds planning and stock.
+    await page.evaluate(() => {
+      localStorage.setItem("meal:" + key(date), "3");
+      localStorage.setItem("stock:greenBean", "600");
+    });
+    await page.reload();
+    assert.match(await page.locator(".meal").last().innerText(), /لوبيا خضرا/);
+    await page.locator('[data-slot="dinner"]').check();
+    assert.equal(await page.evaluate(() => localStorage.getItem("stock:greenBean")), "0");
+    const roundTrip = await page.evaluate(() => Backup.read(Backup.exportData(localStorage)));
+    assert(roundTrip.some(([key, value]) => key.startsWith("cooked:") && JSON.parse(value).id === 3));
+    await page.locator('[data-slot="dinner"]').uncheck();
+    assert.equal(await page.evaluate(() => localStorage.getItem("stock:greenBean")), "600");
+    await go(page, "Courses");
+    assert.match(await page.locator("#app").innerText(), /Haricots verts/);
+    assert.match(await page.locator("#app").innerText(), /estimation partielle/);
+    // Load a data-only addition through the app entry point. Keep the fixture out of the release.
+    const extension = await browser.newContext({ serviceWorkers: "block" });
+    try {
+      await extension.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+      await extension.route("**/recipe-data.js", async (route) => {
+        const source = await fs.readFile(path.join(__dirname, "recipe-data.js"), "utf8");
+        await route.fulfill({ contentType: "text/javascript", body: source + `
+          RECIPE_DATA.recipes.push({
+            ...RECIPE_DATA.recipes[2], id: 70, name: "Fixture de référentiel", photo: null
+          });` });
+      });
+      const extendedPage = await extension.newPage();
+      await extendedPage.goto(url + "/#recettes");
+      await extendedPage.locator('[data-cat="chicken"]').click();
+      await extendedPage.getByRole("button", { name: "Fixture de référentiel" }).click();
+      assert.equal(await extendedPage.locator(".recipe-detail h1").innerText(), "Fixture de référentiel");
+      await extendedPage.locator(".cook-launch").click();
+      assert.equal(await extendedPage.locator(".cook-stage h1").innerText(), "Fixture de référentiel");
+    } finally {
+      await extension.close();
+    }
+    console.log("Recipe catalog: extensibility, invalid records, planning and backup compatibility passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyMidnight(browser, url) {
   const context = await browser.newContext({ timezoneId: "Europe/Paris" });
   const beforeMidnight = new Date("2026-12-04T22:59:50Z");
@@ -916,6 +995,7 @@ async function verifyNavigation(browser, url) {
         "Mobile screenshots and overflow checks passed at " + width + " px",
       );
     }
+    await verifyRecipeCatalog(browser, server.url);
     await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);

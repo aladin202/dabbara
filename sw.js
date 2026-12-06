@@ -1,34 +1,32 @@
-const CACHE = "dabbara-v6";
-const SHELL = [
-  "./",
-  "./index.html",
-  "./gourmet.css",
-  "./gourmet.js",
-  "./app.js",
-  "./recipes.js",
-  "./ingredients.js",
-  "./ingredient-labels.js",
-  "./cooking-steps.js",
-  "./manifest.json",
-  "./icon.svg",
-  "./icon-192.png",
-  "./icon-512.png",
-  "./grocery-api.js",
-  "./grocery-compare.js",
-  "./assets/precache.json",
-];
+const RELEASE = "sha256-50aSKUWeVlZz+okcqJKosUwogH8L+YiKmQMYQ7WPEs0=";
+const CACHE = "dabbara-v7-" + RELEASE;
+const manifestURL = new URL("./release-files.json", self.registration.scope);
+const scope = new URL(self.registration.scope);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
-      const response = await fetch("./assets/precache.json", {
+      const existing = await caches.match(manifestURL, { cacheName: CACHE });
+      if (existing) return;
+      const manifestRequest = new Request(manifestURL, {
         cache: "reload",
+        integrity: RELEASE,
       });
-      if (!response.ok) throw new Error("Missing asset manifest");
-      const assets = await response.json();
+      const response = await fetch(manifestRequest);
+      if (!response.ok) throw new Error("Missing release manifest");
+      const files = await response.json();
+      const requests = Object.entries(files).map(
+        ([file, integrity]) =>
+          new Request(new URL(file, scope), { cache: "reload", integrity }),
+      );
       const cache = await caches.open(CACHE);
-      await cache.addAll([...SHELL, ...assets]);
-      await self.skipWaiting();
+      try {
+        // Cache.addAll commits the complete snapshot only if every request succeeds.
+        await cache.addAll([manifestRequest, ...requests]);
+      } catch (error) {
+        await caches.delete(CACHE);
+        throw error;
+      }
     })(),
   );
 });
@@ -36,36 +34,42 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
+      // The browser activates this worker after clients of the previous worker leave.
       const keys = await caches.keys();
       await Promise.all(
         keys
           .filter((key) => key.startsWith("dabbara-") && key !== CACHE)
           .map((key) => caches.delete(key)),
       );
-      await self.clients.claim();
     })(),
   );
 });
 
 self.addEventListener("fetch", (event) => {
-  const request = event.request;
-  if (
-    request.method !== "GET" ||
-    new URL(request.url).origin !== self.location.origin
-  )
-    return;
+  const { request } = event;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || !url.href.startsWith(scope.href)) return;
+
   event.respondWith(
     (async () => {
+      const cache = await caches.open(CACHE);
+      // Pin the shell and its dependency URLs (including cache-busting queries)
+      // to the release that controls this client.
+      const cached = await cache.match(request, { ignoreSearch: true });
+      if (cached) return cached;
+
+      let response;
       try {
-        return await fetch(request);
+        response = await fetch(request);
+        if (response.status !== 404 && response.status < 500) return response;
       } catch {
-        const cache = await caches.open(CACHE);
-        return (
-          (await cache.match(request)) ||
-          (request.mode === "navigate" && (await cache.match("./"))) ||
-          Response.error()
-        );
+        // An unreachable server and HTTP failures use the same fallback.
       }
+      if (request.mode === "navigate") {
+        const shell = await cache.match(scope.href);
+        if (shell) return shell;
+      }
+      return response || Response.error();
     })(),
   );
 });

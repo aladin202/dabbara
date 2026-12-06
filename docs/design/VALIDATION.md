@@ -13,7 +13,7 @@ Les captures couvrent Aujourd’hui, Planning, Recettes, Détail, Mode Cuisine, 
 
 ## Exécuter les vérifications
 
-Installer Playwright depuis la racine du dépôt avec `npm install --prefix /tmp/dabbara-tools playwright@1.65.2`. La commande actuelle se trouve dans la section Itération 2. Le scénario de validation utilise Chromium 156 et Playwright 1.65.2.
+Installer Playwright depuis la racine du dépôt avec `npm install --prefix /tmp/dabbara-tools playwright@1.65.2`. La commande actuelle se trouve dans la section Corrections finales. Le scénario de validation utilise Chromium 156 et Playwright 1.65.2.
 
 Résultats de la première itération.
 
@@ -39,7 +39,7 @@ Les portions, la nutrition et les durées suivent les informations disponibles d
 
 [Captures comparatives à 390 px de l’itération 2](screenshots/iteration2-390.webp). Les captures individuelles aux trois largeurs et le résultat de la suite sont réunis dans l’archive de livraison.
 
-Pour reproduire les captures avant/après et simuler la migration du cache v5 vers v6, utiliser le commit `db191d9` de l’itération 1 comme référence.
+Pour reproduire la validation historique v5 → v6, exécuter cette commande depuis une copie du commit `5fcdaf2` avec le commit `db191d9` de l’itération 1 comme référence.
 
 ```sh
 mkdir -p /tmp/dabbara-iteration1
@@ -49,3 +49,38 @@ NODE_PATH=/tmp/dabbara-tools/node_modules CHROMIUM_PATH=/usr/bin/chromium \
 ```
 
 La suite vérifie chaque phase du Mode Cuisine, la conservation des coches au retour, la fin de recette, les libellés bilingues et le libellé envoyé au comparateur simulé. L’installation sur téléphone physique reste à vérifier.
+
+## Corrections finales après double audit
+
+### Service worker et migrations
+
+La V7 met en cache un instantané de la version. L’installation vérifie l’empreinte SHA-256 du manifeste puis de chaque fichier avant de rendre l’instantané disponible. Une installation incomplète laisse le cache actif en place. La nouvelle version attend la fermeture de la dernière page contrôlée avant de prendre la relève. Les fichiers de l’application sont alors servis depuis l’instantané de cette version. Pour une navigation hors de l’instantané, une coupure réseau, une 404 ou une 5xx déclenche le repli sur la page d’accueil en cache. Les ressources inconnues conservent leur statut HTTP lorsqu’il n’existe aucune copie.
+
+Après toute modification d’un fichier distribué, régénérer le manifeste et son empreinte avec `node update-pwa-integrity.cjs`. Les anciens workers v4 à v6 gardent leur stratégie réseau prioritaire tant qu’ils contrôlent une page. Le test vérifie que leur cache reste disponible hors ligne pendant un déploiement incomplet, puis que le client passe à l’instantané V7 après fermeture.
+
+| Version source | Révision | Mise à jour dégradée | Données et réouverture hors ligne |
+| --- | --- | --- | --- |
+| V4 | `7d7831d` | 404, 503, coupure et réponse 200 d’une autre version rejetées | 11 entrées identiques, réouverture réussie |
+| V5 | `db191d9` | 404, 503, coupure et réponse 200 d’une autre version rejetées | 11 entrées identiques, réouverture réussie |
+| V6 | `5fcdaf2` | 404, 503, coupure et réponse 200 d’une autre version rejetées | 11 entrées identiques, réouverture réussie |
+
+Le jeu de données couvre trois valeurs de stock, le budget, les dépenses, deux menus personnalisés, deux repas cuisinés et deux cases de courses. La suite compare toutes les clés et valeurs stockées, puis vérifie leur lecture dans les écrans rouverts hors ligne. Elle vérifie également les réponses de repli 404/503 et les fichiers de la version active quand le serveur renvoie un fichier différent.
+
+### Minuteur et non-régression
+
+Le décompte utilise une échéance absolue pendant la session de cuisine. Dans le curry, le test démarre le minuteur à l’étape du riz, passe à la cuisson parallèle du poulet, avance l’horloge sans exécuter les callbacks, revient à l’étape du riz et vérifie la durée restante puis l’expiration. Les tests d’arrêt et de réinitialisation restent couverts. Les callbacks suspendus sont simulés dans Chromium. L’installation sur téléphone physique reste à vérifier.
+
+La suite couvre toujours les 37 recettes et leurs 148 étapes, les 38 traductions, le stock, le budget, le planning et les prix simulés. Les dix écrans et le parcours du Mode Cuisine ont été capturés à 360, 390 et 430 px.
+
+```sh
+for version in "4:7d7831d" "5:db191d9" "6:5fcdaf2"; do
+  number=${version%%:*}
+  mkdir -p "/tmp/dabbara-v$number"
+  git archive "${version#*:}" | tar -x -C "/tmp/dabbara-v$number"
+done
+
+NODE_PATH=/tmp/dabbara-tools/node_modules CHROMIUM_PATH=/usr/bin/chromium \
+  SCREENSHOTS=/tmp/dabbara-captures-final BASELINE=/tmp/dabbara-v6 \
+  PWA_V4=/tmp/dabbara-v4 PWA_V5=/tmp/dabbara-v5 PWA_V6=/tmp/dabbara-v6 \
+  node gourmet-test.cjs
+```

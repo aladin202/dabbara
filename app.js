@@ -148,47 +148,55 @@ let cookingIndex = 0;
 let cookTimer = null;
 let cookDeadline = 0;
 let cookRemaining = 0;
+let cookExpired = false;
 let cookActions = new Set();
 let recipeChecks = new Set();
 let recipeOrigin = null;
 
-function stopCookTimer() {
-  clearInterval(cookTimer);
-  cookTimer = null;
+function refreshCookTimer() {
+  if (cookDeadline) {
+    cookRemaining = Math.max(0, Math.ceil((cookDeadline - Date.now()) / 1000));
+    if (!cookRemaining) {
+      clearInterval(cookTimer);
+      cookTimer = null;
+      cookDeadline = 0;
+      cookExpired = true;
+    }
+  }
+  const clock = document.querySelector("#cook-clock");
+  if (!clock) return;
+  clock.textContent =
+    Math.floor(cookRemaining / 60) +
+    ":" +
+    String(cookRemaining % 60).padStart(2, "0");
+  const status = document.querySelector("#timer-status");
+  const message = cookExpired ? "Temps écoulé" : "";
+  if (status.textContent !== message) status.textContent = message;
 }
 
-function displayCookTimer() {
-  const el = document.querySelector("#cook-clock");
-  if (el)
-    el.textContent =
-      Math.floor(cookRemaining / 60) +
-      ":" +
-      String(cookRemaining % 60).padStart(2, "0");
+function stopCookTimer() {
+  refreshCookTimer();
+  clearInterval(cookTimer);
+  cookTimer = null;
+  cookDeadline = 0;
 }
 
 function resetCookTimer() {
   stopCookTimer();
   cookRemaining = 0;
-  displayCookTimer();
-  const status = document.querySelector("#timer-status");
-  if (status) status.textContent = "";
+  cookExpired = false;
+  refreshCookTimer();
 }
 
 function runCookTimer(seconds) {
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > 359999) return;
   resetCookTimer();
   cookDeadline = Date.now() + seconds * 1000;
-  function tick() {
-    cookRemaining = Math.max(0, Math.ceil((cookDeadline - Date.now()) / 1000));
-    displayCookTimer();
-    if (!cookRemaining) {
-      stopCookTimer();
-      document.querySelector("#timer-status").textContent = "Temps écoulé";
-    }
-  }
-  cookTimer = setInterval(tick, 250);
-  tick();
+  cookTimer = setInterval(refreshCookTimer, 250);
+  refreshCookTimer();
 }
+
+document.addEventListener("visibilitychange", refreshCookTimer);
 
 function setView(view) {
   app.dataset.view = view;
@@ -224,7 +232,6 @@ function startCooking(id) {
 }
 
 function cookingScreen(id) {
-  resetCookTimer();
   setView("cook");
   const steps = COOK_STEPS[id];
   const i = cookingIndex;
@@ -300,6 +307,7 @@ function cookingScreen(id) {
     input.onchange = () =>
       updateCheck(cookActions, input.dataset.action, input.checked);
   });
+  refreshCookTimer();
   focusScreen();
 }
 

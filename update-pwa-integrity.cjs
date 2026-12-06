@@ -17,6 +17,7 @@ const files = [
   "./app.js",
   "./backup.js",
   "./journal.js",
+  "./basket.js",
   "./device-status.js",
   "./recipe-data.js",
   "./recipe-catalog.js",

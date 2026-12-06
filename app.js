@@ -860,59 +860,50 @@ async function updateShopping(input) {
 
 function courses(w) {
   const shopping = totals(w);
-  const groups = {};
+  const groups = Object.create(null);
+  const covered = [];
   for (const [item, quantity] of Object.entries(shopping)) {
-    const info = CATALOG[item];
-    (groups[info[2]] ??= []).push([item, quantity, info]);
+    if (need(item, quantity) <= 0) covered.push([item, quantity]);
+    else (groups[CATALOG[item][2]] ??= []).push([item, quantity]);
   }
   return (
     '<div dir="ltr" lang="fr"><div class="quicklinks"><button onclick="goTo(5)">Stock</button>' +
     '<button onclick="goTo(6)">Prix</button></div>' +
     shoppingProgress(w) +
     weekNav(w) +
-    "<h1>Courses</h1><p>Estimation des quantités consommées : " +
+    "<h1>Courses</h1><p>Manque estimé hors conditionnements : " +
     estimate(w, shopping) +
     " (hors épices, emballages et boissons). Vérifier les épices du placard.</p>" +
+    Basket.markup(w, shopping) +
     Object.entries(groups)
-      .map(
-        ([group, items]) =>
-          "<article><h2>" +
-          group +
-          "</h2>" +
-          items
-            .map(([item, quantity, [, unit]]) => {
-              const required = need(item, quantity);
-              const storageKey = "buy:" + key(w) + ":" + item;
-              return (
-                '<label class="shopping-row"><input type="checkbox" value="' +
-                required +
-                '" data-key="' +
-                storageKey +
-                '" onchange="updateShopping(this)" ' +
-                (Journal.value(storageKey) === String(required)
-                  ? "checked"
-                  : "") +
-                "><span>" +
-                ingredientLabel(item, true) +
-                " — " +
-                fmt(required) +
-                " " +
-                unit +
-                "<br><small>Besoin : " +
-                fmt(quantity) +
-                " · Stock : " +
-                fmt(stock(item)) +
-                "</small></span>" +
-                photo(ingredientPhotos[item]) +
-                "</label>"
-              );
-            })
-            .join("") +
-          "</article>",
-      )
+      .map(([group, items]) => "<article><h2>" + esc(group) + "</h2>" +
+        items.map(([item, quantity]) => shoppingRow(w, item, quantity, false)).join("") + "</article>")
       .join("") +
+    (covered.length ? '<details class="shopping-covered"><summary>Déjà couverts par le stock (' +
+      covered.length + ')</summary>' +
+      covered.map(([item, quantity]) => shoppingRow(w, item, quantity, true)).join("") +
+      '</details>' : "") +
     "</div>"
   );
+}
+
+function shoppingRow(w, item, quantity, covered) {
+  const required = need(item, quantity);
+  const unit = CATALOG[item][1];
+  const storageKey = "buy:" + key(w) + ":" + item;
+  return '<div class="shopping-item">' +
+    '<label class="shopping-row">' +
+    (covered ? "" : '<input type="checkbox" value="' + required +
+      '" data-key="' + storageKey + '" onchange="updateShopping(this)" ' +
+      (Journal.value(storageKey) === String(required) ? "checked" : "") + ">") +
+    "<span>" + ingredientLabel(item, true) +
+    "<br><small>Besoin : " + fmt(quantity) + " " + unit +
+    " · Stock : " + fmt(stock(item)) + " " + unit +
+    " · Manque : " + fmt(required) + " " + unit + "</small></span>" +
+    photo(ingredientPhotos[item]) + "</label>" +
+    (covered ? "" : '<button type="button" data-basket-add="' + esc(item) +
+      '" aria-label="Ajouter au panier : ' + esc(CATALOG[item][0]) + '">Ajouter au panier</button>') +
+    "</div>";
 }
 
 async function saveQuantity(input) {
@@ -1132,6 +1123,7 @@ function render() {
       break;
     case 2:
       app.innerHTML = courses(w);
+      Basket.setup(w, totals(w));
       break;
     case 3:
       app.innerHTML = recipeGallery();

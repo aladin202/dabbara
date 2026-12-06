@@ -712,3 +712,55 @@ article,
 .backup-panel [hidden] {
   display: none;
 }
+
+#purchase-basket,
+.shopping-covered {
+  padding: 12px;
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+#purchase-basket summary,
+.shopping-covered summary {
+  cursor: pointer;
+}
+
+.basket-add,
+.basket-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.basket-add {
+  margin-top: 10px;
+}
+
+.basket-add label {
+  grid-column: 1 / -1;
+}
+
+.basket-line {
+  min-width: 0;
+  margin: 12px 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.basket-fields input,
+.basket-add select {
+  width: 100%;
+  min-width: 0;
+}
+
+.basket-line small {
+  display: block;
+  margin: 8px 0;
+}
+
+.shopping-item > button {
+  margin: 0 0 8px 8px;
+}

@@ -1,4 +1,4 @@
-const RELEASE = "sha256-VviN6eMrZVm9E4C0ZDs2uITxAYeXs3Kd/SgsK37YBWQ=";
+const RELEASE = "sha256-y3ZbIgnNgTph7xd9ffy3AD0r1Aq9HY3ydvvudckSqqs=";
 const CACHE = "dabbara-v7-" + RELEASE;
 const manifestURL = new URL("./release-files.json", self.registration.scope);
 const scope = new URL(self.registration.scope);
@@ -72,4 +72,13 @@ self.addEventListener("fetch", (event) => {
       return response || Response.error();
     })(),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "journal-migration" || !event.ports[0]) return;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const inScope = windows.filter((client) => client.url.startsWith(scope.href));
+    event.ports[0].postMessage(inScope.length === 1 && inScope[0].id === event.source?.id);
+  })());
 });

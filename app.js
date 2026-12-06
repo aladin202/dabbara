@@ -602,26 +602,17 @@ function parseDate(value) {
   return Number.isFinite(+parsed) && key(parsed) === value ? parsed : null;
 }
 
-function currentRoute() {
-  return {
-    tab,
-    menu: key(date),
-    planning: key(planningDate),
-    week: key(week(period)),
-  };
-}
-
 function readRoute() {
   const [path, query] = location.hash.slice(1).split("?");
   const [name, view, rawId] = path.split("/");
   const params = new URLSearchParams(query);
-  const today = new Date();
+  const selectedWeek = parseDate(params.get("semaine"));
   const id = Number(rawId);
   return {
     tab: Math.max(0, routeNames.indexOf(name)),
-    menu: key(parseDate(params.get("menu")) ?? today),
-    planning: key(parseDate(params.get("planning")) ?? today),
-    week: key(week(parseDate(params.get("semaine")) ?? today)),
+    menu: parseDate(params.get("menu")) ? params.get("menu") : null,
+    planning: parseDate(params.get("planning")) ? params.get("planning") : null,
+    week: selectedWeek ? key(week(selectedWeek)) : null,
     view: ["recipe", "cook"].includes(view) && get(id) ? view : "",
     id,
   };
@@ -629,12 +620,12 @@ function readRoute() {
 
 function routeUrl(route) {
   const path = routeNames[route.tab] + (route.view ? "/" + route.view + "/" + route.id : "");
-  const query = new URLSearchParams({
-    menu: route.menu,
-    planning: route.planning,
-    semaine: route.week,
-  });
-  return "#" + path + "?" + query;
+  // An omitted date follows the local calendar; a query value pins a selection.
+  const query = new URLSearchParams();
+  if (route.menu) query.set("menu", route.menu);
+  if (route.planning) query.set("planning", route.planning);
+  if (route.week) query.set("semaine", route.week);
+  return "#" + path + (query.size ? "?" + query : "");
 }
 
 function saveNavigationContext() {
@@ -654,9 +645,10 @@ function showEntry(next, focus = true) {
   entry = next;
   const { route } = entry;
   tab = route.tab;
-  date = parseDate(route.menu);
-  planningDate = parseDate(route.planning);
-  period = parseDate(route.week);
+  const today = new Date();
+  date = parseDate(route.menu) ?? today;
+  planningDate = parseDate(route.planning) ?? today;
+  period = parseDate(route.week) ?? week(today);
   const context = navigationContext.get(entry.key);
   recipeQuery = context?.query ?? recipeQuery;
   recipeFilter = context?.filter ?? recipeFilter;
@@ -682,7 +674,7 @@ function showEntry(next, focus = true) {
 }
 
 function navigate(change, backSteps = 0, replace = false) {
-  const route = { ...currentRoute(), view: "", ...change };
+  const route = { ...entry.route, view: "", ...change };
   if (!replace && routeUrl(route) === routeUrl(entry.route)) return;
   saveNavigationContext();
   const next = { route, backSteps, key: crypto.randomUUID() };
@@ -1034,6 +1026,31 @@ function render() {
   }
 }
 
+let lastCalendarDay = key(new Date());
+let midnightTimer;
+
+function refreshCalendar() {
+  clearTimeout(midnightTimer);
+  const now = new Date();
+  const today = key(now);
+  if (today !== lastCalendarDay) {
+    const previous = parseDate(lastCalendarDay);
+    lastCalendarDay = today;
+    const { route } = entry;
+    const weekChanged = !route.week && key(week(now)) !== key(week(previous));
+    const needsRefresh = tab === 0 ||
+      (tab === 1 && !route.planning) ||
+      (weekChanged && [2, 4, 6, 7].includes(tab));
+    if (!route.view && needsRefresh) {
+      saveNavigationContext();
+      showEntry(entry);
+    }
+  }
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  midnightTimer = setTimeout(refreshCalendar, midnight - now);
+}
+
 const initialRoute = readRoute();
 entry = history.state?.route
   ? { ...history.state, route: initialRoute }
@@ -1047,6 +1064,11 @@ window.addEventListener("popstate", (event) => {
     : { route: readRoute(), key: crypto.randomUUID(), backSteps: 0 });
 });
 showEntry(entry, false);
+refreshCalendar();
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshCalendar();
+});
+window.addEventListener("pageshow", refreshCalendar);
 if ("serviceWorker" in navigator)
   navigator.serviceWorker.register("sw.js").catch(() => {});
 function pricesPanel() {

@@ -696,6 +696,67 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyMidnight(browser, url) {
+  const context = await browser.newContext({ timezoneId: "Europe/Paris" });
+  const beforeMidnight = new Date("2026-12-04T22:59:50Z");
+  const afterMidnight = new Date("2026-12-04T23:00:10Z");
+  const menuDate = (page) => page.getByLabel("Date du menu");
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.clock.install({ time: beforeMidnight });
+    await page.goto(url);
+    await go(page, "Courses");
+    assert.match(await page.locator(".week-label").innerText(), /28\/11\/2026/);
+    await page.locator('[data-week="-7"]').click();
+    await go(page, "اليوم");
+    assert.equal(await menuDate(page).inputValue(), "2026-12-04");
+    assert(!page.url().includes("menu="));
+    assert(page.url().includes("semaine=2026-11-21"));
+
+    // The page can resume after midnight without running scheduled callbacks.
+    await page.clock.setSystemTime(afterMidnight);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    assert.equal(await menuDate(page).inputValue(), "2026-12-05");
+    await page.reload();
+    assert.equal(await menuDate(page).inputValue(), "2026-12-05");
+    await page.locator('[data-slot="breakfast"]').check();
+    const readCooked = (value) => page.evaluate((value) =>
+      localStorage.getItem("cooked:" + value + ":breakfast"), value);
+    assert(await readCooked("2026-12-05"));
+    assert.equal(await readCooked("2026-12-04"), null);
+    await go(page, "Courses");
+    assert.match(await page.locator(".week-label").innerText(), /21\/11\/2026/);
+
+    const selected = await context.newPage();
+    await selected.clock.install({ time: beforeMidnight });
+    await selected.goto(url);
+    await menuDate(selected).fill("2026-12-03");
+    await go(selected, "Planning");
+    await go(selected, "اليوم");
+    await selected.clock.fastForward(20_000);
+    assert.equal(await menuDate(selected).inputValue(), "2026-12-03");
+    assert.match(await selected.locator(".menu-dates").innerText(), /Aujourd’hui 05\/12\/2026/);
+    await selected.reload();
+    assert.equal(await menuDate(selected).inputValue(), "2026-12-03");
+    await selected.locator('[data-slot="breakfast"]').check();
+    assert(await readCooked("2026-12-03"));
+    await go(selected, "Courses");
+    assert.match(await selected.locator(".week-label").innerText(), /05\/12\/2026/);
+
+    const linked = await context.newPage();
+    await linked.clock.install({ time: beforeMidnight });
+    await linked.goto(url + "/#courses?menu=2026-12-04");
+    await linked.clock.fastForward(20_000);
+    assert.match(await linked.locator(".week-label").innerText(), /05\/12\/2026/);
+    await go(linked, "اليوم");
+    assert.equal(await menuDate(linked).inputValue(), "2026-12-04");
+    console.log("Midnight in Europe/Paris: resume, reload, explicit dates and weeks, cooked keys passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyNavigation(browser, url) {
   const context = await makeContext(browser, 390);
   const page = await context.newPage();
@@ -792,6 +853,7 @@ async function verifyNavigation(browser, url) {
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);
     }
+    await verifyMidnight(browser, server.url);
     await verifyNavigation(browser, server.url);
     await verify(server.url, profile);
     console.log(

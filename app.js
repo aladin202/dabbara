@@ -1,4 +1,4 @@
-const R = window.RECIPES,
+const R = catalog.data.recipes,
   app = document.querySelector("#app"),
   nav = document.querySelector("#nav");
 let date = new Date(),
@@ -16,10 +16,8 @@ const add = (d, n) => {
   x.setDate(x.getDate() + n);
   return x;
 };
-const get = (id) => R.find((r) => r.id === id);
-const dinners = [
-  13, 12, 14, 26, 21, 17, 15, 23, 18, 24, 22, 20, 11, 25, 19, 16,
-];
+const get = catalog.get;
+const { breakfast: breakfasts, dinner: dinners } = catalog.data.rotations;
 const index = (d) =>
   Math.round(
     (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) -
@@ -28,57 +26,30 @@ const index = (d) =>
   );
 const mod = (n, m) => ((n % m) + m) % m;
 const dinner = (d) =>
-  Number(localStorage.getItem("meal:" + key(d))) ||
+  get(Number(localStorage.getItem("meal:" + key(d))))?.id ??
   dinners[mod(index(d), dinners.length)];
-const meals = (d) => [27 + mod(index(d), 11), dinner(add(d, -1)), dinner(d)];
+const meals = (d) => [breakfasts[mod(index(d), breakfasts.length)], dinner(add(d, -1)), dinner(d)];
 const week = (d) => add(d, -mod(d.getDay() + 1, 7));
 const esc = (s) =>
   String(s).replace(
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
   );
-const nutrition = {
-  11: [30, 710, 52],
-  12: [35, 650, 42],
-  13: [30, 650, 43],
-  14: [35, 640, 48],
-  15: [30, 620, 46],
-  16: [30, 600, 40],
-  17: [35, 610, 40],
-  18: [50, 680, 44],
-  19: [30, 590, 36],
-  20: [30, 490, 30],
-  21: [20, 520, 42],
-  22: [20, 620, 40],
-  23: [15, 480, 27],
-  24: [20, 460, 44],
-  25: [25, 580, 33],
-  26: [30, 510, 24],
-  27: [7, 380, 22],
-  28: [10, 420, 35],
-  29: [10, 400, 24],
-  30: [5, 350, 26],
-  31: [10, 430, 24],
-  32: [10, 390, 25],
-  33: [15, 450, 21],
-  34: [5, 360, 15],
-  35: [12, 420, 35],
-  36: [12, 370, 19],
-  37: [5, 290, 11],
-};
 function metrics(id, metadata = "") {
-  const values = nutrition[id];
-  if (!values) return "";
-  const [minutes, calories, protein] = values;
+  const { duration, nutrition } = get(id);
+  if (!nutrition) return "";
+  const minutes = duration?.max;
+  const { kcal: calories, proteinG: protein } = nutrition;
+  const basis = nutrition.basis === "recette" ? " / recette" : "";
   const badges = [
-    new RegExp(
+    !minutes || new RegExp(
       "(?<![0-9])" + minutes + "\\s*(?:دقيقة|دقايق|دقائق|min)",
       "i",
     ).test(metadata)
       ? ""
       : icon("time") + minutes + " min",
-    /(?:kcal|كالوري)/i.test(metadata) ? "" : "≈ " + calories + " kcal",
-    /(?:بروتين|prot[ée]in)/i.test(metadata) ? "" : "≈ " + protein + " g prot.",
+    /(?:kcal|كالوري)/i.test(metadata) ? "" : "≈ " + calories + " kcal" + basis,
+    /(?:بروتين|prot[ée]in)/i.test(metadata) ? "" : "≈ " + protein + " g prot." + basis,
   ].filter(Boolean);
   return badges.length
     ? '<div class="metrics" dir="ltr">' +
@@ -87,10 +58,10 @@ function metrics(id, metadata = "") {
     : "";
 }
 function dailySummary(ids) {
-  const values = ids.map((id) => nutrition[id]);
-  if (!values.every(Boolean)) return "";
-  const calories = values.reduce((sum, value) => sum + value[1], 0);
-  const protein = values.reduce((sum, value) => sum + value[2], 0);
+  const values = ids.map((id) => get(id).nutrition);
+  if (!values.every((value) => value?.basis === "portion")) return "";
+  const calories = values.reduce((sum, value) => sum + value.kcal, 0);
+  const protein = values.reduce((sum, value) => sum + value.proteinG, 0);
   return (
     '<section class="summary daily"><div><small>وجبات اليوم • تقديرات</small>' +
     '<strong dir="ltr">' +
@@ -98,7 +69,7 @@ function dailySummary(ids) {
     ' kcal</strong><span dir="ltr">' +
     protein +
     " g protéines · 3 repas</span></div>" +
-    photo(dishPhotos[ids[2]]) +
+    photo(get(ids[2]).photo) +
     "</section>"
   );
 }
@@ -209,7 +180,7 @@ function recipeHero(id, handler, backLabel, compact = false) {
     '<div class="hero ' +
     (compact ? "tall" : "") +
     '">' +
-    photo(dishPhotos[id]) +
+    photo(get(id).photo) +
     '<button class="back-recipe" aria-label="' +
     backLabel +
     '" onclick="' +
@@ -234,7 +205,7 @@ function startCooking(id) {
 
 function cookingScreen(id) {
   setView("cook");
-  const steps = COOK_STEPS[id];
+  const steps = get(id).steps;
   const i = cookingIndex;
   const { actions, ingredients } = steps[i];
   const last = i === steps.length - 1;
@@ -426,6 +397,7 @@ function recipeScreen(id) {
     '<h1 tabindex="-1"><bdi>' +
     esc(recipeTitle(r)) +
     "</bdi></h1>" +
+    (r.ingredientCoverage === "partial" ? '<p lang="fr" dir="ltr">Courses : quantités partielles. Vérifiez les variantes et les quantités indiquées dans la fiche.</p>' : "") +
     metrics(id, r.body.split(/(?:^|\n)(?:المقادير|خلطة التوابل)/, 1)[0]) +
     '<div class="recipe-body">' +
     recipeBody(r.body) +
@@ -442,14 +414,7 @@ function recipeScreen(id) {
   focusScreen();
 }
 
-const recipeCategories = {
-  all: ["الكل", "grid"],
-  breakfast: ["فطور", "steam", [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]],
-  chicken: ["دجاج", "steam", [1, 3, 5, 6, 7, 10, 11, 13, 14, 15, 21, 24]],
-  meat: ["لحم", "stock", [2, 12, 16, 17, 18, 22]],
-  fish: ["سمك", "fish", [4, 19, 20, 25]],
-  other: ["أخرى", "grid", [8, 9, 23, 26]],
-};
+const recipeCategories = { all: ["الكل", "grid"], ...catalog.categories };
 let recipeFilter = "all";
 let recipeQuery = "";
 
@@ -461,7 +426,7 @@ function filterRecipes(category) {
     button.setAttribute("aria-pressed", String(active));
   });
   const query = recipeQuery.trim().toLowerCase();
-  const order = [1, 32, 13, 18];
+  const order = catalog.data.featured;
   const recipes = [
     ...order.map(get),
     ...R.filter((r) => !order.includes(r.id)),
@@ -471,7 +436,7 @@ function filterRecipes(category) {
       .filter(
         (r) =>
           (category === "all" ||
-            recipeCategories[category][2].includes(r.id)) &&
+            r.category === category) &&
           r.name.toLowerCase().includes(query),
       )
       .map(
@@ -479,7 +444,7 @@ function filterRecipes(category) {
           '<button class="gallery-card" data-open-recipe onclick="recipe(' +
           r.id +
           ')">' +
-          photo(dishPhotos[r.id]) +
+          photo(r.photo) +
           '<span class="gallery-title"><bdi>' +
           esc(recipeTitle(r)) +
           "</bdi></span>" +
@@ -512,17 +477,18 @@ function recipeGallery() {
   );
 }
 
-function totals(w) {
-  let t = {};
+function upcomingRecipes(w) {
+  const recipes = [];
   for (let i = 0; i < 7; i++) {
-    let d = add(w, i);
-    for (let [slot, id] of [
-      ["breakfast", meals(d)[0]],
-      ["dinner", dinner(d)],
-    ])
-      if (!cooked(d, slot)) for (let [k, q] of ING[id]) t[k] = (t[k] || 0) + q;
+    const day = add(w, i);
+    if (!cooked(day, "breakfast")) recipes.push(get(meals(day)[0]));
+    if (!cooked(day, "dinner")) recipes.push(get(dinner(day)));
   }
-  return t;
+  return recipes;
+}
+
+function totals(w) {
+  return RecipeCatalog.sumIngredients(upcomingRecipes(w));
 }
 function stock(k) {
   return Math.max(0, Number(localStorage.getItem("stock:" + k)) || 0);
@@ -530,11 +496,11 @@ function stock(k) {
 function need(k, q) {
   return Math.max(0, q - stock(k));
 }
-function cost(t) {
-  return Object.entries(t).reduce((sum, [k, q]) => {
-    let c = CATALOG[k];
-    return sum + (need(k, q) * c[3]) / (["g", "ml"].includes(c[1]) ? 1000 : 1);
-  }, 0);
+function estimate(w, quantities = totals(w)) {
+  const available = Object.fromEntries(Object.keys(quantities).map((id) => [id, stock(id)]));
+  const { amount, unpriced } = RecipeCatalog.estimate(quantities, catalog.data.ingredients, available);
+  const partial = upcomingRecipes(w).some((recipe) => recipe.ingredientCoverage === "partial");
+  return amount.toFixed(2) + " €" + (partial || unpriced ? " (estimation partielle)" : "");
 }
 function fmt(n) {
   return Number(n.toFixed(2));
@@ -549,10 +515,11 @@ function toggleCook(slot, id, on) {
   let k = cookedKey(menuDate(), slot),
     old = localStorage.getItem(k);
   if (on && old === null) {
-    let used = ING[id].map(([item, q]) => [item, Math.min(stock(item), q)]);
+    const recipe = get(id);
+    const used = recipe.ingredients.map(([item, q]) => [item, Math.min(stock(item), q)]);
     for (let [item, q] of used)
       localStorage.setItem("stock:" + item, stock(item) - q);
-    localStorage.setItem(k, JSON.stringify({ id, used }));
+    localStorage.setItem(k, JSON.stringify({ id, used, ingredientRevision: recipe.ingredientRevision }));
   } else if (!on && old !== null) {
     for (let [item, q] of JSON.parse(old).used)
       localStorage.setItem("stock:" + item, stock(item) + q);
@@ -740,7 +707,7 @@ function mealCard(id, label, slot) {
       ',this.checked)"> طيّبتها</label>';
   return (
     '<article class="meal">' +
-    photo(dishPhotos[id]) +
+    photo(get(id).photo) +
     "<div><small>" +
     label +
     "</small><h2><bdi>" +
@@ -852,8 +819,8 @@ function courses(w) {
     shoppingProgress(w) +
     weekNav(w) +
     "<h1>Courses</h1><p>Estimation des quantités consommées : " +
-    cost(shopping).toFixed(2) +
-    " € (hors épices, emballages et boissons). Vérifier les épices du placard.</p>" +
+    estimate(w, shopping) +
+    " (hors épices, emballages et boissons). Vérifier les épices du placard.</p>" +
     Object.entries(groups)
       .map(
         ([group, items]) =>
@@ -949,8 +916,8 @@ function budgetScreen(w) {
     quantityField("spent:" + key(w), spent) +
     "</label></article>" +
     '<article class="budget-estimate"><span>Estimation des ingrédients à acheter</span><strong>' +
-    cost(totals(w)).toFixed(2) +
-    " €</strong><small>Prix indicatifs, hors épices et conditionnements.</small></article></section>"
+    estimate(w) +
+    "</strong><small>Prix indicatifs, hors épices et conditionnements.</small></article></section>"
   );
 }
 

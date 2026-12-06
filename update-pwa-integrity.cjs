@@ -11,9 +11,12 @@ const assets = require("./assets/precache.json");
 const files = [
   "./",
   "./index.html",
+  "./poc-prices.html",
   "./gourmet.css",
   "./gourmet.js",
   "./app.js",
+  "./backup.js",
+  "./device-status.js",
   "./recipes.js",
   "./ingredients.js",
   "./ingredient-labels.js",
@@ -37,13 +40,19 @@ const hashes = Object.fromEntries(
   ]),
 );
 const manifest = JSON.stringify(hashes, null, 2) + "\n";
-fs.writeFileSync(path.join(__dirname, "release-files.json"), manifest);
+const releaseFiles = path.join(__dirname, "release-files.json");
 const worker = path.join(__dirname, "sw.js");
 const source = fs.readFileSync(worker, "utf8");
-fs.writeFileSync(
-  worker,
-  source.replace(
-    /const RELEASE = "[^"]+";/,
-    'const RELEASE = "' + integrity(manifest) + '";',
-  ),
+const expectedWorker = source.replace(
+  /const RELEASE = "[^"]+";/,
+  'const RELEASE = "' + integrity(manifest) + '";',
 );
+if (process.argv.includes("--check")) {
+  if (fs.readFileSync(releaseFiles, "utf8") !== manifest || source !== expectedWorker) {
+    console.error("Empreintes PWA obsolètes. Exécuter node update-pwa-integrity.cjs.");
+    process.exitCode = 1;
+  }
+} else {
+  fs.writeFileSync(releaseFiles, manifest);
+  fs.writeFileSync(worker, expectedWorker);
+}

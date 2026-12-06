@@ -319,6 +319,10 @@ async function verifyUpdate(browser, server, version, previous) {
       "473.5",
     );
     assert.deepEqual(await readData(), expected);
+    assert.deepEqual(
+      await page.evaluate(() => JSON.parse(Backup.exportData(localStorage)).entries),
+      expected,
+    );
     console.log(
       "V" +
         version +
@@ -346,20 +350,10 @@ async function verify(url, profile) {
     const page = await context.newPage();
     const errors = [];
     const external = [];
-    const priceQueries = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, async (route) => {
-      const request = route.request();
-      external.push(request.url());
-      if (request.url().includes("grocery-prices"))
-        priceQueries.push(request.postDataJSON().query);
-      const payload = request.url().includes("/auth/")
-        ? { access_token: "test-token" }
-        : { data: { products: [] } };
-      await route.fulfill({
-        json: payload,
-        headers: { "access-control-allow-origin": "*" },
-      });
+      external.push(route.request().url());
+      await route.abort();
     });
     await page.clock.install({ time: stamp });
     await page.goto(url);
@@ -641,24 +635,12 @@ async function verify(url, profile) {
       options.length &&
         options.every((option) => /\(.*\p{Script=Arabic}.*\)/u.test(option)),
     );
-    const firstId = await page.locator("#ingredient").inputValue();
-    const expectedQuery = await page.evaluate((id) => CATALOG[id][0], firstId);
-    await page.locator('[name="email"]').fill("fixture@example.test");
-    await page.locator('[name="password"]').fill("fixture-password");
-    await page.getByRole("button", { name: "Connexion", exact: true }).click();
-    await page.getByRole("button", { name: "Déconnexion" }).waitFor();
-    assert.equal(
-      external.filter((url) => url.includes("grocery-prices")).length,
-      0,
-    );
+    assert.equal(await page.locator("#priceLogin").count(), 0);
+    assert.equal(await page.locator("#priceResults p").count(), 0);
     await page.getByRole("button", { name: "Actualiser les prix" }).click();
-    await page.getByText("Aucun conditionnement compatible trouvé.").waitFor();
-    assert.equal(
-      external.filter((url) => url.includes("grocery-prices")).length,
-      1,
-    );
-
-    assert.deepEqual(priceQueries, [expectedQuery]);
+    await page.getByText("Résultats simulés").waitFor();
+    assert.match(await page.locator("#priceResults").innerText(), /Exemple fictif/);
+    assert.deepEqual(external, []);
 
     const manifest = await page.evaluate(async () =>
       (await fetch("manifest.json")).json(),
@@ -691,6 +673,62 @@ async function verify(url, profile) {
     await image.waitFor({ state: "detached" });
     assert(await page.locator(".hero .photo svg").isVisible());
     assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyBackup(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#profil");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await page.evaluate(() => localStorage.setItem("budget", "77"));
+    const read = (key) => page.evaluate((key) => localStorage.getItem(key), key);
+    await page.locator("#device-status").filter({ hasText: /Version [a-f0-9]{12}/ }).waitFor();
+    await page.evaluate(() => localStorage.setItem("unrelated", "local"));
+    const downloadEvent = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Exporter la sauvegarde" }).click();
+    const download = await downloadEvent;
+    const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
+    assert.equal(exported.entries.budget, "77");
+    assert.equal(exported.entries.unrelated, undefined);
+
+    const fileInput = page.locator("#backup-file");
+    const status = page.locator("#backup-status");
+    const restore = page.getByRole("button", { name: "Restaurer les ajouts" });
+    let uploadNumber = 0;
+    const upload = (file) => fileInput.setInputFiles({
+      name: "dabbara-test-" + ++uploadNumber + ".json", mimeType: "application/json",
+      buffer: Buffer.from(typeof file === "string" ? file : JSON.stringify(file)),
+    });
+    await upload("{");
+    await status.filter({ hasText: "JSON valide" }).waitFor();
+    await upload({ ...exported, version: 99 });
+    await status.filter({ hasText: "Impossible de lire" }).waitFor();
+    await upload({ ...exported, entries: { budget: "1", "stock:rice": "250" } });
+    await status.filter({ hasText: "1 conflit(s)" }).waitFor();
+    assert(await restore.isHidden());
+    assert.equal(await read("stock:rice"), null);
+    const compatible = { ...exported, entries: { budget: "77", "stock:rice": "250" } };
+    await upload(compatible);
+    await status.filter({ hasText: "1 ajout(s)" }).waitFor();
+    await restore.click();
+    await status.filter({ hasText: "1 entrée(s) restaurée(s)" }).waitFor();
+    assert.equal(await read("stock:rice"), "250");
+    assert.equal(await read("unrelated"), "local");
+    await upload(compatible);
+    await status.filter({ hasText: "0 ajout(s) · 2 identique(s)" }).waitFor();
+    assert(await restore.isHidden());
+
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator("#device-status").filter({ hasText: "Hors ligne" }).waitFor();
+    assert.equal(await read("stock:rice"), "250");
+    console.log("Backup: export, invalid inputs, conflict, restore, idempotence and offline status passed");
   } finally {
     await context.close();
   }
@@ -850,6 +888,7 @@ async function verifyNavigation(browser, url) {
         "Mobile screenshots and overflow checks passed at " + width + " px",
       );
     }
+    await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);
     }

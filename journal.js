@@ -174,8 +174,34 @@ const Journal = (() => {
         for (const [item, amount] of used) updateStock(state, item, sum(stock(state, item), -amount));
         state.values[name] = JSON.stringify({ id: recipe.id, used, ingredientRevision: data.revision });
         state.preparations[name] = id;
+        if (data.reserveLeftover !== undefined) {
+          requireRule(data.slot === "dinner" && typeof data.reserveLeftover === "boolean");
+          if (data.reserveLeftover) (state.leftovers ??= {})[id] = { day, consumedBy: null };
+        }
         event.used = used;
         event.shortage = shortage;
+        break;
+      }
+      case "consumeLeftover": {
+        const source = parseDate(day);
+        source.setDate(source.getDate() - 1);
+        const origin = state.preparations[slotKey(key(source), "dinner")];
+        const leftover = origin && state.leftovers?.[origin];
+        requireRule(leftover && origin === data.preparationId && leftover.consumedBy === null,
+          "Cette portion n’est plus disponible. Rechargez le déjeuner.");
+        const lunch = slotKey(day, "lunch");
+        requireRule(!Object.hasOwn(state.values, lunch), "Ce déjeuner a déjà été confirmé.");
+        leftover.consumedBy = id;
+        state.values[lunch] = JSON.stringify({ id: find(state, origin).data.recipeId, used: [] });
+        break;
+      }
+      case "cancelLeftover": {
+        const consumption = find(state, data.expectedConsumption);
+        const leftover = consumption && state.leftovers?.[consumption.data.preparationId];
+        requireRule(consumption?.type === "consumeLeftover" && consumption.day === day &&
+          leftover?.consumedBy === consumption.id, "La confirmation du déjeuner a changé.");
+        leftover.consumedBy = null;
+        delete state.values[slotKey(day, "lunch")];
         break;
       }
       case "cancelPreparation": {
@@ -185,6 +211,10 @@ const Journal = (() => {
         const preparation = find(state, state.preparations[name]);
         requireRule((preparation?.id ?? null) === data.expectedPreparation &&
           (preparation || state.values[name] === data.expectedLegacy), "Le repas a changé.");
+        const leftover = preparation && state.leftovers?.[preparation.id];
+        requireRule(!leftover?.consumedBy,
+          "Annulez d’abord la confirmation du déjeuner lié à ce dîner.");
+        if (leftover) delete state.leftovers[preparation.id];
         const returned = [];
         // An opening balance already includes legacy debits. A later physical count supersedes earlier movements.
         for (const [item, amount] of preparation?.used ?? []) {

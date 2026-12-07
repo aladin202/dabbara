@@ -200,6 +200,17 @@ const Journal = (() => {
         delete state.values[name];
         break;
       }
+      case "budgetTarget":
+      case "budgetDefault": {
+        requireRule(endOfWeek(day) === day && cents(data.amountCents));
+        const previous = type === "budgetTarget" ? state.targets?.[day] : state.budgetDefault;
+        requireRule((previous?.id ?? null) === data.expectedRevision,
+          "Le budget a changé dans une autre fenêtre. Rechargez la semaine.");
+        const target = { id, amountCents: data.amountCents };
+        if (type === "budgetTarget") (state.targets ??= {})[day] = target;
+        else state.budgetDefault = target;
+        break;
+      }
       case "preference": {
         requireRule(/^(budget$|meal:|buy:|spent:)/.test(data.name));
         legacyEntries({ [data.name]: data.value });
@@ -225,10 +236,16 @@ const Journal = (() => {
         const original = state.values["spent:" + day];
         const originalCents = Math.round(Number(original) * 100);
         requireRule(original !== undefined && cents(originalCents) && nonempty(data.reason));
+        if ((!replay || data.expectedManualCents !== undefined) &&
+            data.expectedManualCents !== originalCents) {
+          const error = new Error("La saisie manuelle a changé. Vérifiez le montant et confirmez de nouveau.");
+          error.manualChanged = true;
+          throw error;
+        }
         const prior = Object.hasOwn(state.reconciliations, day) && state.reconciliations[day];
         requireRule((prior?.id ?? null) === data.expectedRevision, "Le rapprochement a changé.");
         const weekReceipts = receiptsForWeek(state, day);
-        requireRule(Array.isArray(data.included) && weekReceipts.length > 0 &&
+        requireRule(Array.isArray(data.included) && (weekReceipts.length > 0 || prior) &&
           data.included.length === weekReceipts.length,
           "Indiquez le rapprochement de chaque reçu de cette semaine, y compris ceux hors agrégat.");
         const seen = new Set();
@@ -271,7 +288,21 @@ const Journal = (() => {
         receipts.some((receipt) => receipt.id === receiptId && receipt.revision === revision));
     return { manualCents: aggregate === null ? null : Math.round(Number(aggregate) * 100),
       knownCents, receipts: receipts.length, incomplete,
-      residualCents: reconciled ? reconciliation.residualCents : null };
+      residualCents: reconciled ? reconciliation.residualCents : null,
+      target: view?.targets?.[day] ?? null,
+      defaultTarget: view?.budgetDefault ?? { id: null, amountCents: Math.round(Number(value("budget") ?? 50) * 100) },
+      reconciliation: reconciliation ? structuredClone(reconciliation) : null };
+  }
+
+  function history(day) {
+    const receipts = Object.values(view?.receipts ?? {}).filter((receipt) => endOfWeek(receipt.day) === day);
+    return receipts.sort((a, b) => b.day.localeCompare(a.day) || b.sequence - a.sequence).map((receipt) => ({
+      ...structuredClone(receipt),
+      revisions: view.events.filter((event) =>
+        event.id === receipt.id || (event.type === "purchaseCorrection" && event.data.receiptId === receipt.id))
+        .map((event) => ({ type: event.type, id: event.id, time: event.recordedAt,
+          reason: event.data.reason ?? null, lines: structuredClone(event.data.lines) })),
+    }));
   }
 
   function open() {
@@ -425,7 +456,7 @@ const Journal = (() => {
   channel?.addEventListener("message", () => refresh().catch(console.error));
   window.addEventListener("storage", () => { if (view) publish(view); });
 
-  return { start, refresh, commit, budget, value, status, storageView, exportData, readArchive, restoreArchive,
+  return { start, refresh, commit, budget, history, value, status, storageView, exportData, readArchive, restoreArchive,
     draft, saveDraft, checkout,
     onChange: (listener) => listeners.push(listener),
     isEmpty: () => !Object.keys(view.opening).length && !view.events.length,

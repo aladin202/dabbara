@@ -95,40 +95,10 @@ function shoppingProgress(w) {
     '%"></span></div></section>'
   );
 }
-function budgetValues(w) {
-  return {
-    target: Math.max(0, Number(Journal.value("budget") ?? 50) || 0),
-    spent: Math.max(0, Number(Journal.value("spent:" + key(w))) || 0),
-  };
+function budgetSummary(w) {
+  return Budget.summary(w);
 }
 
-function budgetSummary(w) {
-  const { target, spent: manual } = budgetValues(w);
-  const { knownCents, receipts, incomplete, residualCents, manualCents } = Journal.budget(key(w));
-  const uncertain = incomplete || (receipts > 0 && manualCents !== null && residualCents === null);
-  const spent = receipts ? (knownCents + (residualCents ?? 0)) / 100 : manual;
-  const sources = receipts ? "<p>Reçus connus : " + (knownCents / 100).toFixed(2) +
-    " € · Saisie manuelle : " + (manualCents === null ? "—" : manual.toFixed(2) + " €") +
-    (residualCents === null ? "" : " · Résiduel rapproché : " + (residualCents / 100).toFixed(2) + " €") + "</p>" : "";
-  const progress = Math.min(
-    100,
-    target ? (spent / target) * 100 : spent ? 100 : 0,
-  );
-  return (
-    '<section class="summary budget-summary" aria-label="Bilan de la semaine">' +
-    "<small>Budget restant</small><strong>" +
-    (uncertain ? "Indéterminé" : (target - spent).toFixed(2) + " €") +
-    "</strong>" + sources +
-    '<div class="progress" aria-hidden="true"><span style="width:' +
-    progress +
-    '%"></span></div>' +
-    '<dl class="budget-figures"><div><dt>Dépenses réelles</dt><dd>' +
-    (uncertain ? "Total indéterminé" : spent.toFixed(2) + " €") +
-    "</dd></div><div><dt>Budget cible</dt><dd>" +
-    target.toFixed(2) +
-    " €</dd></div></dl></section>"
-  );
-}
 let cookingIndex = 0;
 let cookTimer = null;
 let cookDeadline = 0;
@@ -508,11 +478,16 @@ function stock(k) {
 function need(k, q) {
   return Math.max(0, q - stock(k));
 }
-function estimate(w, quantities = totals(w)) {
+function estimateData(w, quantities = totals(w)) {
   const available = Object.fromEntries(Object.keys(quantities).map((id) => [id, stock(id)]));
   const { amount, unpriced } = RecipeCatalog.estimate(quantities, catalog.data.ingredients, available);
   const partial = upcomingRecipes(w).some((recipe) => recipe.ingredientCoverage === "partial");
-  return amount.toFixed(2) + " €" + (partial || unpriced ? " (estimation partielle)" : "");
+  return { cents: Math.round(amount * 100), incomplete: Boolean(partial || unpriced) };
+}
+
+function estimate(w, quantities = totals(w)) {
+  const { cents, incomplete } = estimateData(w, quantities);
+  return (cents / 100).toFixed(2) + " €" + (incomplete ? " (estimation partielle)" : "");
 }
 function fmt(n) {
   return Number(n.toFixed(2));
@@ -960,22 +935,9 @@ function inventory() {
 }
 
 function budgetScreen(w) {
-  const { target, spent } = budgetValues(w);
-  return (
-    '<section class="budget-screen" dir="ltr" lang="fr">' + contextualBack() + '<h1>Budget</h1>' +
-    '<div class="budget-period">' +
-    weekNav(w) +
-    "</div>" +
-    budgetSummary(w) +
-    '<article class="budget-fields"><label class="budget-row">Budget cible (€)' +
-    quantityField("budget", target) +
-    '</label><label class="budget-row">Dépenses réelles (€)' +
-    quantityField("spent:" + key(w), spent) +
-    "</label></article>" +
-    '<article class="budget-estimate"><span>Estimation des ingrédients à acheter</span><strong>' +
-    estimate(w) +
-    "</strong><small>Prix indicatifs, hors épices et conditionnements.</small></article></section>"
-  );
+  return '<section class="budget-screen" dir="ltr" lang="fr">' + contextualBack() +
+    '<h1>Budget</h1><div class="budget-period">' + weekNav(w) + '</div>' +
+    budgetSummary(w) + Budget.markup(w) + '</section>';
 }
 
 function downloadBackup(json, name) {
@@ -1135,6 +1097,7 @@ function render() {
       break;
     case 4:
       app.innerHTML = budgetScreen(w);
+      Budget.setup(w);
       break;
     case 5:
       app.innerHTML = inventory();

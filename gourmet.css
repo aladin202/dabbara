@@ -764,3 +764,29 @@ article,
 .shopping-item > button {
   margin: 0 0 8px 8px;
 }
+
+.budget-fields form,
+.budget-history details {
+  padding: 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.budget-fields form label,
+.budget-history form label {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.budget-edit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.budget-history fieldset,
+.budget-history input {
+  min-width: 0;
+}
+.budget-history input:not([type="checkbox"]) {
+  width: 100%;
+}

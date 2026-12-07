@@ -1028,6 +1028,39 @@ async function verifyBasket(browser, url) {
   }
 }
 
+async function verifyRecipeSearch(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#recettes");
+    const search = page.locator("#recipeSearch");
+    const cards = page.locator(".gallery-card");
+    await cards.first().waitFor();
+    const ids = () => cards.evaluateAll((items) => items.map((item) =>
+      Number(item.getAttribute("onclick").match(/recipe\((\d+)\)/)[1])));
+    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["SOUPE LENTILLES", 26]]) {
+      await search.fill(query);
+      assert.equal((await ids())[0], id, query);
+    }
+    await search.fill("champignons");
+    const ranked = await ids();
+    assert(ranked.length > 1);
+    assert(await page.evaluate((id) => recipeSearchIndex.get(id).names.includes("champignons"), ranked[0]));
+    const category = await page.evaluate(() => get(9).category);
+    await page.locator('[data-cat="' + category + '"]').click();
+    await search.fill("soupe champ");
+    assert.deepEqual(await ids(), [9]);
+    await page.locator("#recipeReset").click();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await page.locator('[data-cat="all"]').getAttribute("aria-pressed"), "true");
+    assert.equal(await cards.count(), 37);
+    console.log("Recipe search: bilingual soup aliases, ranking, category and reset passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyRecipePhotos(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1755,6 +1788,7 @@ async function verifyNavigation(browser, url) {
     await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);
     await verifyRecipePhotos(browser, server.url);
+    await verifyRecipeSearch(browser, server.url);
     await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);

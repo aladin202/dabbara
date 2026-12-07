@@ -415,14 +415,20 @@ function normalizeRecipeSearch(text) {
     .trim();
 }
 
+const recipeSearchAliases = {
+  9: "velouté de légumes et champignons",
+  26: "soupe de lentilles corail",
+};
+
 const recipeSearchIndex = new Map(R.map((recipe) => {
   const title = normalizeRecipeSearch(recipe.name);
-  const soupAlias = /(?:^| )(?:soupe|شربة|شوربة)(?: |$)/.test(title) ? "soupe شربة شوربة" : "";
+  const soupAlias = /(?:^| )(?:soupe|veloute|شربة|شوربة)(?: |$)/.test(title) ? "soupe شربة شوربة" : "";
   const ingredients = recipe.ingredients.flatMap(([id]) => {
     const item = catalog.data.ingredients[id];
     return [item.name, item.translation];
   });
-  return [recipe.id, normalizeRecipeSearch([title, soupAlias, ...ingredients].join(" "))];
+  const names = normalizeRecipeSearch([title, soupAlias, recipeSearchAliases[recipe.id]].join(" "));
+  return [recipe.id, { names, text: normalizeRecipeSearch([names, ...ingredients].join(" ")) }];
 }));
 
 function filterRecipes(category) {
@@ -444,8 +450,12 @@ function filterRecipes(category) {
         (r) =>
           (category === "all" ||
             r.category === category) &&
-          words.every((word) => recipeSearchIndex.get(r.id).includes(word)),
+          words.every((word) => recipeSearchIndex.get(r.id).text.includes(word)),
       )
+      .sort((a, b) => {
+        const score = (recipe) => words.filter((word) => recipeSearchIndex.get(recipe.id).names.includes(word)).length;
+        return score(b) - score(a);
+      })
       .map(
         (r) =>
           '<button class="gallery-card" data-open-recipe onclick="recipe(' +
@@ -480,7 +490,8 @@ function recipeGallery() {
           "</button>",
       )
       .join("") +
-    '</div><div class="recipe-grid" id="recipeGrid"></div>'
+    '</div><button type="button" id="recipeReset">Réinitialiser la recherche et le filtre</button>' +
+    '<div class="recipe-grid" id="recipeGrid"></div>'
   );
 }
 
@@ -1188,6 +1199,13 @@ function render() {
       app.querySelector("#recipeSearch").oninput = (event) => {
         recipeQuery = event.target.value;
         filterRecipes(recipeFilter);
+      };
+      app.querySelector("#recipeReset").onclick = () => {
+        recipeQuery = "";
+        const search = app.querySelector("#recipeSearch");
+        search.value = "";
+        filterRecipes("all");
+        search.focus();
       };
       filterRecipes(recipeFilter);
       break;

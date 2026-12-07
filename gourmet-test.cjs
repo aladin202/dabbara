@@ -666,9 +666,10 @@ async function verify(url, profile) {
     await go(page, "Profil");
     await page.getByRole("button", { name: "Budget", exact: true }).click();
     await page.getByLabel("Budget cible (€)").fill("77");
-    await page.getByLabel("Budget cible (€)").press("Tab");
+    await page.getByRole("button", { name: "Confirmer la cible de la semaine" }).click();
+    await page.locator("#budget-status").filter({ hasText: "Budget mis à jour" }).waitFor();
     await page.getByLabel("Dépenses réelles (€)").fill("12");
-    await page.getByLabel("Dépenses réelles (€)").press("Tab");
+    await page.getByRole("button", { name: "Enregistrer la saisie manuelle" }).click();
     await page.locator(".budget-summary strong").filter({ hasText: "65.00 €" }).waitFor();
     assert.equal(
       await page.locator(".budget-summary strong").textContent(),
@@ -678,7 +679,7 @@ async function verify(url, profile) {
     await page.locator(".budget-summary").waitFor();
     assert(await read(shoppingKey));
     assert.equal(await read("stock:steak"), "123");
-    assert.equal(await read("budget"), "77");
+    assert.equal(await page.evaluate(() => Journal.budget(key(week(period))).target.amountCents), 7700);
 
     await go(page, "Courses");
     await page.getByRole("button", { name: "Prix", exact: true }).click();
@@ -716,7 +717,7 @@ async function verify(url, profile) {
         img.decode().then(() => img.naturalWidth > 0),
       ),
     );
-    assert.equal(await read("budget"), "77");
+    assert.equal(await page.evaluate(() => Journal.budget(key(week(period))).target.amountCents), 7700);
     await page.locator(".cook-launch").click();
     assert.equal(await page.locator(".cook-ingredients li").count(), 2);
     await page.getByRole("button", { name: "Retour à la recette" }).click();
@@ -726,6 +727,74 @@ async function verify(url, profile) {
     await image.waitFor({ state: "detached" });
     assert(await page.locator(".hero .photo svg").isVisible());
     assert.deepEqual(errors, []);
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyWeeklyBudget(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.clock.setFixedTime(stamp);
+    await page.goto(url + "/#budget?semaine=2026-12-05");
+    await page.locator("#budget-target").waitFor();
+    const target = page.getByLabel("Budget cible (€)", { exact: true });
+    const remaining = page.locator(".budget-summary strong");
+    await target.fill("150");
+    await page.getByRole("button", { name: "Confirmer la cible de la semaine" }).click();
+    await remaining.filter({ hasText: "150.00 €" }).waitFor();
+    await page.getByLabel("Défaut des nouvelles semaines (€)").fill("123");
+    await page.getByRole("button", { name: "Enregistrer le défaut" }).click();
+    await page.locator("#budget-status").filter({ hasText: "Budget mis à jour" }).waitFor();
+    assert.equal(await target.inputValue(), "150.00");
+    await page.locator('[data-week="7"]').click();
+    assert.equal(await target.inputValue(), "123.00");
+    await page.locator('[data-week="-7"]').click();
+    assert.equal(await target.inputValue(), "150.00");
+    await page.locator('[data-week="-7"]').click();
+    assert.equal(await target.inputValue(), "");
+    await page.getByRole("heading", { name: "Simulation au stock actuel" }).waitFor();
+    await page.locator('[data-week="7"]').click();
+    await page.getByLabel("Dépenses réelles (€)", { exact: true }).fill("100");
+    await page.getByRole("button", { name: "Enregistrer la saisie manuelle" }).click();
+    await remaining.filter({ hasText: "50.00 €" }).waitFor();
+    await page.evaluate(async () => {
+      await Journal.commit("purchase", "2026-12-06", {
+        lines: [{ ingredient: "egg", quantity: 12, totalCents: 3000 }],
+      }, "budget-receipt");
+      await Journal.commit("purchase", "2026-12-12", {
+        lines: [{ ingredient: "flour", quantity: 500, totalCents: null }],
+      }, "following-week");
+    });
+    await page.reload();
+    await remaining.filter({ hasText: "Indéterminé" }).waitFor();
+    assert.equal(await page.locator(".budget-receipt").count(), 1);
+    await page.getByText("Rapprocher la saisie et les reçus").click();
+    await page.locator('[name="included-0"]').fill("30.00");
+    await page.getByLabel("Motif du rapprochement").fill("Déjà inclus");
+    await page.getByRole("button", { name: "Confirmer le rapprochement" }).click();
+    await remaining.filter({ hasText: "50.00 €" }).waitFor();
+    assert.equal(await page.evaluate(() => Journal.value("stock:egg")), "12");
+    await page.locator(".budget-receipt summary").click();
+    await page.locator('[data-correct] [name="price-0"]').fill("25.00");
+    await page.getByLabel("Motif de correction").fill("Prix du ticket vérifié");
+    await page.getByRole("button", { name: "Enregistrer la correction" }).click();
+    await remaining.filter({ hasText: "Indéterminé" }).waitFor();
+    assert.equal(await page.evaluate(() => Journal.value("stock:egg")), "12");
+    await page.locator(".budget-receipt summary").click();
+    assert.match(await page.locator(".budget-revisions").innerText(), /Prix du ticket vérifié/);
+    await capture(page, "after", 390, "13-budget-history");
+    await page.locator('[data-week="7"]').click();
+    assert.equal(await page.locator(".budget-receipt summary").count(), 1);
+    assert.match(await page.locator(".budget-receipt summary").innerText(), /Prix inconnu/);
+    assert.equal(await remaining.innerText(), "Indéterminé");
+    await context.setOffline(true);
+    await page.reload();
+    await page.locator(".budget-receipt summary").waitFor();
+    assert.equal(await remaining.innerText(), "Indéterminé");
+    console.log("Weekly budget: fixed targets, unknown history, receipt date, reconciliation, corrections and offline passed");
   } finally {
     await context.close();
   }
@@ -1462,7 +1531,7 @@ async function verifyNavigation(browser, url) {
     await page.goto(url + "/#budget?semaine=2026-12-26");
     await page.reload();
     assert.match(await page.locator(".week-label").innerText(), /26\/12\/2026 au 01\/01\/2027/);
-    assert.equal(await page.getByLabel("Dépenses réelles (€)").getAttribute("data-key"), "spent:2026-12-26");
+    assert.equal(await page.evaluate(() => key(week(period))), "2026-12-26");
     await page.getByRole("button", { name: "Retour", exact: true }).click();
     await page.getByRole("heading", { name: "Mon espace" }).waitFor();
     console.log("Navigation: history, focus, scroll, timer, dates and offline direct routes passed");
@@ -1488,6 +1557,7 @@ async function verifyNavigation(browser, url) {
         "Mobile screenshots and overflow checks passed at " + width + " px",
       );
     }
+    await verifyWeeklyBudget(browser, server.url);
     await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);
     await verifyJournal(browser, server.url);

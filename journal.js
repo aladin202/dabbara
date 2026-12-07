@@ -5,7 +5,8 @@ const Journal = (() => {
   const format = "dabbara-journal";
   let connection;
   let view;
-  let listeners = [];
+  const listeners = [];
+  const remoteListeners = [];
   const channel = typeof BroadcastChannel === "function"
     ? new BroadcastChannel("dabbara-journal") : null;
 
@@ -153,10 +154,10 @@ const Journal = (() => {
         state.stockCounts[data.ingredient] = sequence;
         break;
       case "prepare": {
-        requireRule(["breakfast", "dinner"].includes(data.slot));
+        requireRule(["breakfast", "dinner", "lunch"].includes(data.slot));
         const name = slotKey(day, data.slot);
         requireRule(!Object.hasOwn(state.values, name), "Ce repas a déjà été confirmé.");
-        if (!replay && plannedRecipe(parseDate(day), data.slot, (key) => state.values[key] ?? null) !== data.recipeId) {
+        if ((!replay || data.slot === "lunch") && plannedRecipe(parseDate(day), data.slot, (key) => state.values[key] ?? null) !== data.recipeId) {
           const error = new Error("Le repas a changé. Vérifiez la nouvelle carte avant de confirmer.");
           error.menuChanged = true;
           throw error;
@@ -174,17 +175,59 @@ const Journal = (() => {
         for (const [item, amount] of used) updateStock(state, item, sum(stock(state, item), -amount));
         state.values[name] = JSON.stringify({ id: recipe.id, used, ingredientRevision: data.revision });
         state.preparations[name] = id;
+        if (data.reserveLeftover !== undefined) {
+          requireRule(data.slot === "dinner" && typeof data.reserveLeftover === "boolean");
+          if (data.reserveLeftover) (state.leftovers ??= {})[id] = { day, consumedBy: null };
+        }
         event.used = used;
         event.shortage = shortage;
         break;
       }
+      case "planLunch": {
+        const name = "lunch:" + day;
+        requireRule(!Object.hasOwn(state.values, slotKey(day, "lunch")) &&
+          (state.values[name] ?? null) === data.expectedRecipe,
+          "Le déjeuner a changé. Rechargez la carte.");
+        requireRule(data.recipeId === null || Number.isSafeInteger(data.recipeId) && catalog.get(data.recipeId));
+        if (data.recipeId === null) delete state.values[name];
+        else state.values[name] = String(data.recipeId);
+        break;
+      }
+      case "consumeLeftover": {
+        requireRule(!Object.hasOwn(state.values, "lunch:" + day),
+          "Un déjeuner de remplacement est sélectionné.");
+        const origin = state.preparations[slotKey(key(add(parseDate(day), -1)), "dinner")];
+        const leftover = origin && state.leftovers?.[origin];
+        requireRule(leftover && origin === data.preparationId && leftover.consumedBy === null,
+          "Cette portion n’est plus disponible. Rechargez le déjeuner.");
+        const lunch = slotKey(day, "lunch");
+        requireRule(!Object.hasOwn(state.values, lunch), "Ce déjeuner a déjà été confirmé.");
+        leftover.consumedBy = id;
+        state.values[lunch] = JSON.stringify({ id: find(state, origin).data.recipeId, used: [] });
+        break;
+      }
+      case "cancelLeftover": {
+        const consumption = find(state, data.expectedConsumption);
+        const leftover = consumption && state.leftovers?.[consumption.data.preparationId];
+        requireRule(consumption?.type === "consumeLeftover" && consumption.day === day &&
+          leftover?.consumedBy === consumption.id, "La confirmation du déjeuner a changé.");
+        leftover.consumedBy = null;
+        delete state.values[slotKey(day, "lunch")];
+        break;
+      }
       case "cancelPreparation": {
-        requireRule(["breakfast", "dinner"].includes(data.slot));
+        requireRule(["breakfast", "dinner", "lunch"].includes(data.slot));
         const name = slotKey(day, data.slot);
         requireRule(Object.hasOwn(state.values, name), "Le repas est déjà annulé.");
         const preparation = find(state, state.preparations[name]);
         requireRule((preparation?.id ?? null) === data.expectedPreparation &&
           (preparation || state.values[name] === data.expectedLegacy), "Le repas a changé.");
+        requireRule(data.slot !== "lunch" || preparation,
+          "Annulez la confirmation du reste depuis la carte du déjeuner.");
+        const leftover = preparation && state.leftovers?.[preparation.id];
+        requireRule(!leftover?.consumedBy,
+          "Annulez d’abord la confirmation du déjeuner lié à ce dîner.");
+        if (leftover) delete state.leftovers[preparation.id];
         const returned = [];
         // An opening balance already includes legacy debits. A later physical count supersedes earlier movements.
         for (const [item, amount] of preparation?.used ?? []) {
@@ -307,8 +350,11 @@ const Journal = (() => {
 
   function open() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open("dabbara-journal", 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(storeName);
+      // Version 1 clients cannot enforce the link between a dinner and its consumed portion.
+      const request = indexedDB.open("dabbara-journal", 2);
+      request.onupgradeneeded = (event) => {
+        if (event.oldVersion === 0) request.result.createObjectStore(storeName);
+      };
       request.onerror = () => reject(request.error);
       request.onblocked = () => reject(new Error("Fermez les autres fenêtres Dabbara puis réessayez."));
       request.onsuccess = () => {
@@ -389,7 +435,8 @@ const Journal = (() => {
       return { state, event };
     });
     publish(state);
-    channel?.postMessage("updated");
+    channel?.postMessage({ affectsLeftovers: ["planLunch", "consumeLeftover", "cancelLeftover", "cancelPreparation"].includes(type) ||
+      type === "prepare" && (data.reserveLeftover || data.slot === "lunch") });
     return event;
   }
 
@@ -453,14 +500,27 @@ const Journal = (() => {
     return view && !equal(view.legacy, legacySnapshot()) ? divergence : "";
   }
   const storageView = { getItem: value };
-  channel?.addEventListener("message", () => refresh().catch(console.error));
+  channel?.addEventListener("message", async ({ data }) => {
+    try {
+      await refresh();
+      if (data?.affectsLeftovers) for (const listener of remoteListeners) listener();
+    } catch (error) {
+      console.error(error);
+    }
+  });
   window.addEventListener("storage", () => { if (view) publish(view); });
 
   return { start, refresh, commit, budget, history, value, status, storageView, exportData, readArchive, restoreArchive,
     draft, saveDraft, checkout,
     onChange: (listener) => listeners.push(listener),
+    onRemoteChange: (listener) => remoteListeners.push(listener),
     isEmpty: () => !Object.keys(view.opening).length && !view.events.length,
     matches: (candidate) => matches(view, candidate),
     previewShortage: (recipe) => preparationQuantities(view, recipe.ingredients).shortage,
+    leftover: (day) => {
+      const origin = view?.preparations[slotKey(key(add(parseDate(day), -1)), "dinner")];
+      const reservation = origin && view.leftovers?.[origin];
+      return reservation ? { ...reservation, preparationId: origin, recipeId: find(view, origin).data.recipeId } : null;
+    },
     preparation: (day, slot) => view?.preparations[slotKey(day, slot)] ?? null };
 })();

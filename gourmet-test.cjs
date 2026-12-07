@@ -1028,6 +1028,89 @@ async function verifyBasket(browser, url) {
   }
 }
 
+async function verifyLeftovers(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const friday = await context.newPage();
+    friday.on("dialog", (dialog) => dialog.accept());
+    await friday.goto(url + "/#aujourdhui?menu=2026-12-11");
+    await friday.locator("[data-reserve-leftover]").waitFor();
+    await friday.evaluate(async () => {
+      for (const [ingredient, quantity] of get(dinner(menuDate())).ingredients)
+        await Journal.commit("recount", "2026-12-11", { ingredient, quantity: quantity * 2 });
+    });
+    const saturday = await context.newPage();
+    saturday.on("dialog", (dialog) => dialog.accept());
+    await saturday.goto(url + "/#planning?planning=2026-12-12&semaine=2026-12-12");
+    await saturday.getByText("Reste prévu, portion indisponible").waitFor();
+    await friday.locator("[data-reserve-leftover]").check();
+    await friday.locator('[data-slot="dinner"]').check();
+    const use = saturday.locator("[data-leftover-use]");
+    await use.waitFor();
+    const stock = () => saturday.evaluate(async () => {
+      await Journal.refresh();
+      return Object.keys(CATALOG).map((item) => Journal.value("stock:" + item));
+    });
+    const before = await stock();
+    await use.click();
+    await saturday.getByText("Reste consommé").waitFor();
+    assert.deepEqual(await stock(), before);
+    assert(await saturday.evaluate(() => {
+      const restored = Journal.readArchive(Journal.exportData()).candidate;
+      return Object.values(restored.leftovers).some((portion) => portion.consumedBy !== null);
+    }));
+    await friday.locator('[data-slot="dinner"]').click();
+    await friday.getByText("Annulez d’abord la confirmation du déjeuner lié à ce dîner.").waitFor();
+    assert.deepEqual(await stock(), before);
+    await saturday.locator("[data-leftover-undo]").click();
+    await use.waitFor();
+    await friday.locator('[data-slot="dinner"]').uncheck();
+    await saturday.getByText("Reste prévu, portion indisponible").waitFor();
+    const replacement = saturday.locator("[data-lunch-plan]");
+    const withoutReplacement = await saturday.evaluate(() => upcomingRecipes(week(menuDate())).length);
+    await replacement.selectOption({ index: 1 });
+    await saturday.locator('[data-slot="lunch"]').waitFor();
+    assert.equal(await saturday.evaluate(() => upcomingRecipes(week(menuDate())).length), withoutReplacement + 1);
+    await saturday.locator('[data-slot="lunch"]').check();
+    await saturday.waitForFunction(() => Boolean(Journal.preparation("2026-12-12", "lunch")));
+    await saturday.reload();
+    assert(await saturday.locator('[data-slot="lunch"]').isChecked());
+    assert(await saturday.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    console.log("Leftovers across weeks, correction ordering and replacement passed");
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyCrossTabCourses(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const courses = await context.newPage();
+    await courses.goto(url + "/#courses?semaine=2027-01-02");
+    const chicken = courses.locator('.shopping-item:has([data-basket-add="chicken"])');
+    await chicken.getByText(/Besoin : 600 g/).waitFor();
+    await courses.locator('[data-basket-add="egg"]').click();
+    const eggs = courses.locator('#basket-form [data-ingredient="egg"] [data-quantity]');
+    await eggs.fill("17");
+
+    const planning = await context.newPage();
+    await planning.goto(url + "/#planning?planning=2027-01-02&semaine=2027-01-02");
+    await planning.locator("[data-lunch-plan]").selectOption("13");
+    await chicken.getByText(/Besoin : 900 g/).waitFor();
+    assert.equal(await eggs.inputValue(), "17");
+    await chicken.getByRole("button").click();
+    await courses.locator('#basket-form [data-ingredient="chicken"]').waitFor();
+    const lines = await courses.evaluate(() => Journal.draft("2027-01-02").lines);
+    assert.equal(lines.find((line) => line.ingredient === "chicken").quantity, 900);
+    assert.equal(lines.find((line) => line.ingredient === "egg").quantity, 17);
+    console.log("Cross-tab Courses: fresh needs and draft quantity, unsaved input retained");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyStaleDinner(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1631,6 +1714,8 @@ async function verifyNavigation(browser, url) {
     await verifyStaleBudget(browser, server.url);
     await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);
+    await verifyLeftovers(browser, server.url);
+    await verifyCrossTabCourses(browser, server.url);
     await verifyJournal(browser, server.url);
     await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);

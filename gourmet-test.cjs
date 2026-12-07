@@ -1039,7 +1039,7 @@ async function verifyRecipePhotos(browser, url) {
       [4, 3, "tomato-paste"], [5, 11, "tomato-paste"], [10, 9, "tomato-paste"],
       [12, 2, "canned-tomato"], [12, 3, "tomato-paste"],
       [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],
-      [10, 0, "chicken"], [19, 2, null],
+      [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();

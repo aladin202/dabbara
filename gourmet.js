@@ -71,7 +71,7 @@ const recipeIngredientIds = {
   6: { 0: "chicken", 3: "lemon", 4: "garlic", 12: "onion", 15: "onion", 16: "lemon", 23: "garlic", 24: "lemon" },
   7: { 0: "chicken", 8: "butter", 9: "garlic", 12: "pasta", 13: "garlic", 16: "cheese" },
   8: { 6: "egg" },
-  9: { 1: "lentil", 2: "carrot", 3: "potato", 5: "onion", 6: "garlic", 8: "cream" },
+  9: { 0: "mushroom", 1: "lentil", 2: "carrot", 3: "potato", 5: "onion", 6: "garlic", 8: "cream", 9: "oil" },
   10: { 0: "chicken", 9: "paste", 11: "lemon", 15: "garlic", 17: "lemon" },
   11: { 0: "pasta", 1: "chicken", 2: "mushroom", 3: "cream", 4: "onion", 5: "garlic", 6: "oil", 7: "butter", 8: "cheese", 12: "garlic" },
   12: { 0: "pasta", 1: "beef", 2: "tomatoCan", 3: "paste", 4: "onion", 5: "garlic", 6: "carrot", 7: "oil", 8: "cheese" },

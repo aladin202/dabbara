@@ -94,7 +94,7 @@ const Basket = (() => {
     });
   }
 
-  function setup(w, shopping) {
+  function setup(w) {
     const scope = key(w);
     const previous = Journal.draft(scope);
     const panel = app.querySelector("#purchase-basket");
@@ -144,15 +144,17 @@ const Basket = (() => {
           await save(data);
           return "Ce produit est déjà dans le panier.";
         }
-        const missing = need(ingredient, shopping[ingredient] ?? 0);
+        await Journal.refresh();
+        const missing = need(ingredient, totals(w)[ingredient] ?? 0);
         data.lines.push({ ingredient, quantity: missing || null, totalCents: null, packSize: null, packPriceCents: null });
         await save(data);
         return "Produit ajouté au panier.";
       });
     }
 
-    app.querySelectorAll("[data-basket-add]").forEach((button) => {
-      button.onclick = () => add(button.dataset.basketAdd);
+    app.querySelector("#courses-needs").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-basket-add]");
+      if (button) add(button.dataset.basketAdd);
     });
     app.querySelector("#basket-add").onclick = () => add(app.querySelector("#basket-extra").value);
     if (!form) return;

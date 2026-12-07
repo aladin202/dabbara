@@ -1083,6 +1083,34 @@ async function verifyLeftovers(browser, url) {
   }
 }
 
+async function verifyCrossTabCourses(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const courses = await context.newPage();
+    await courses.goto(url + "/#courses?semaine=2027-01-02");
+    const chicken = courses.locator('.shopping-item:has([data-basket-add="chicken"])');
+    await chicken.getByText(/Besoin : 600 g/).waitFor();
+    await courses.locator('[data-basket-add="egg"]').click();
+    const eggs = courses.locator('#basket-form [data-ingredient="egg"] [data-quantity]');
+    await eggs.fill("17");
+
+    const planning = await context.newPage();
+    await planning.goto(url + "/#planning?planning=2027-01-02&semaine=2027-01-02");
+    await planning.locator("[data-lunch-plan]").selectOption("13");
+    await chicken.getByText(/Besoin : 900 g/).waitFor();
+    assert.equal(await eggs.inputValue(), "17");
+    await chicken.getByRole("button").click();
+    await courses.locator('#basket-form [data-ingredient="chicken"]').waitFor();
+    const lines = await courses.evaluate(() => Journal.draft("2027-01-02").lines);
+    assert.equal(lines.find((line) => line.ingredient === "chicken").quantity, 900);
+    assert.equal(lines.find((line) => line.ingredient === "egg").quantity, 17);
+    console.log("Cross-tab Courses: fresh needs and draft quantity, unsaved input retained");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyStaleDinner(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1687,6 +1715,7 @@ async function verifyNavigation(browser, url) {
     await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);
     await verifyLeftovers(browser, server.url);
+    await verifyCrossTabCourses(browser, server.url);
     await verifyJournal(browser, server.url);
     await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);

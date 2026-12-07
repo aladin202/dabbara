@@ -897,31 +897,45 @@ async function updateShopping(input) {
 
 function courses(w) {
   const shopping = totals(w);
+  return '<div dir="ltr" lang="fr"><div class="quicklinks"><button onclick="goTo(5)">Stock</button>' +
+    '<button onclick="goTo(6)">Prix</button></div>' +
+    '<div id="courses-progress">' + shoppingProgress(w) + '</div>' +
+    weekNav(w) + '<h1>Courses</h1><p id="courses-estimate">' + coursesEstimate(w, shopping) + '</p>' +
+    Basket.markup(w, shopping) +
+    '<div id="courses-needs">' + coursesNeeds(w, shopping) + '</div></div>';
+}
+
+function coursesEstimate(w, shopping) {
+  return "Manque estimé hors conditionnements : " + estimate(w, shopping) +
+    " (hors épices, emballages et boissons). Vérifier les épices du placard.";
+}
+
+function coursesNeeds(w, shopping) {
   const groups = Object.create(null);
   const covered = [];
   for (const [item, quantity] of Object.entries(shopping)) {
     if (need(item, quantity) <= 0) covered.push([item, quantity]);
     else (groups[CATALOG[item][2]] ??= []).push([item, quantity]);
   }
-  return (
-    '<div dir="ltr" lang="fr"><div class="quicklinks"><button onclick="goTo(5)">Stock</button>' +
-    '<button onclick="goTo(6)">Prix</button></div>' +
-    shoppingProgress(w) +
-    weekNav(w) +
-    "<h1>Courses</h1><p>Manque estimé hors conditionnements : " +
-    estimate(w, shopping) +
-    " (hors épices, emballages et boissons). Vérifier les épices du placard.</p>" +
-    Basket.markup(w, shopping) +
-    Object.entries(groups)
-      .map(([group, items]) => "<article><h2>" + esc(group) + "</h2>" +
-        items.map(([item, quantity]) => shoppingRow(w, item, quantity, false)).join("") + "</article>")
-      .join("") +
+  return Object.entries(groups)
+    .map(([group, items]) => "<article><h2>" + esc(group) + "</h2>" +
+      items.map(([item, quantity]) => shoppingRow(w, item, quantity, false)).join("") + "</article>")
+    .join("") +
     (covered.length ? '<details class="shopping-covered"><summary>Déjà couverts par le stock (' +
       covered.length + ')</summary>' +
       covered.map(([item, quantity]) => shoppingRow(w, item, quantity, true)).join("") +
-      '</details>' : "") +
-    "</div>"
-  );
+      '</details>' : "");
+}
+
+function refreshCoursesNeeds(w) {
+  const shopping = totals(w);
+  const list = app.querySelector("#courses-needs");
+  const coveredOpen = list.querySelector(".shopping-covered")?.open;
+  app.querySelector("#courses-progress").innerHTML = shoppingProgress(w);
+  app.querySelector("#courses-estimate").innerHTML = coursesEstimate(w, shopping);
+  list.innerHTML = coursesNeeds(w, shopping);
+  const covered = list.querySelector(".shopping-covered");
+  if (covered && coveredOpen) covered.open = true;
 }
 
 function shoppingRow(w, item, quantity, covered) {
@@ -1147,7 +1161,7 @@ function render() {
       break;
     case 2:
       app.innerHTML = courses(w);
-      Basket.setup(w, totals(w));
+      Basket.setup(w);
       break;
     case 3:
       app.innerHTML = recipeGallery();
@@ -1235,7 +1249,9 @@ async function startApp() {
     entry = { ...entry, route: readRoute() };
     Journal.onChange(() => journalMessage(Journal.status()));
     Journal.onRemoteChange(() => {
-      if (tab <= 1 && !entry.route.view) render();
+      if (entry.route.view) return;
+      if (tab <= 1) render();
+      if (tab === 2) refreshCoursesNeeds(week(period));
     });
     journalMessage(Journal.status());
     showEntry(entry, false);

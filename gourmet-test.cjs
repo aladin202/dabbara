@@ -1028,6 +1028,41 @@ async function verifyBasket(browser, url) {
   }
 }
 
+async function verifyRecipePhotos(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#recettes/recipe/12");
+    await page.locator(".recipe-detail h1").waitFor();
+    const checks = [
+      [4, 3, "tomato-paste"], [5, 11, "tomato-paste"], [10, 9, "tomato-paste"],
+      [12, 2, "canned-tomato"], [12, 3, "tomato-paste"],
+      [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],
+      [10, 0, "chicken"], [19, 2, null],
+    ];
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await context.setOffline(true);
+    for (const [id, position, asset] of checks) {
+      await page.goto(url + "/#recettes/recipe/" + id);
+      const row = page.locator(".recipe-check.ingredient").nth(position);
+      await row.waitFor();
+      assert.equal(await row.locator("img").getAttribute("src", { timeout: 2000 }).catch(() => null),
+        asset ? "assets/" + asset + ".webp" : null);
+      if (asset) assert(await row.locator("img").evaluate(async (image) => {
+        await image.decode();
+        return image.naturalWidth > 0;
+      }));
+    }
+    assert.equal(await page.evaluate(() => ingredientPhoto(12, 3, "25 g de concentré de tomate")), "tomato-paste");
+    console.log("Recipe photos: exact assets, ambiguous fallback and stable tile identity offline passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyLeftovers(browser, url) {
   const context = await browser.newContext({ viewport: { width: 360, height: 800 } });
   try {
@@ -1719,6 +1754,7 @@ async function verifyNavigation(browser, url) {
     await verifyJournal(browser, server.url);
     await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);
+    await verifyRecipePhotos(browser, server.url);
     await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);

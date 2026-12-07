@@ -48,10 +48,10 @@ const esc = (s) =>
   );
 function metrics(id, metadata = "") {
   const { duration, nutrition } = get(id);
-  if (!nutrition) return "";
   const minutes = duration?.max;
-  const { kcal: calories, proteinG: protein } = nutrition;
-  const basis = nutrition.basis === "recette" ? " / recette" : "";
+  const calories = nutrition?.kcal;
+  const protein = nutrition?.proteinG;
+  const basis = nutrition?.basis === "recette" ? " / recette" : "";
   const badges = [
     !minutes || new RegExp(
       "(?<![0-9])" + minutes + "\\s*(?:دقيقة|دقايق|دقائق|min)",
@@ -59,8 +59,8 @@ function metrics(id, metadata = "") {
     ).test(metadata)
       ? ""
       : icon("time") + minutes + " min",
-    /(?:kcal|كالوري)/i.test(metadata) ? "" : "≈ " + calories + " kcal" + basis,
-    /(?:بروتين|prot[ée]in)/i.test(metadata) ? "" : "≈ " + protein + " g prot." + basis,
+    !Number.isFinite(calories) || /(?:kcal|كالوري)/i.test(metadata) ? "" : "≈ " + calories + " kcal" + basis,
+    !Number.isFinite(protein) || /(?:بروتين|prot[ée]in)/i.test(metadata) ? "" : "≈ " + protein + " g prot." + basis,
   ].filter(Boolean);
   return badges.length
     ? '<div class="metrics" dir="ltr">' +
@@ -283,6 +283,7 @@ function recipeBody(source, recipeId) {
   let mode = "intro";
   let step = 0;
   let check = 0;
+  let ingredientPosition = 0;
   let tiles = [];
   const parts = [];
   const heading =
@@ -310,7 +311,7 @@ function recipeBody(source, recipeId) {
       if (!value) continue;
       tiles.push(
         '<label class="recipe-check ingredient">' +
-          photo(ingredientPhoto(recipeId, value)) +
+          photo(ingredientPhoto(recipeId, ingredientPosition++, value)) +
           "<bdi>" +
           esc(value) +
           "</bdi>" +

@@ -59,20 +59,23 @@ const ingredientPhotos = {
 function photo(name) {
   return `<span class="photo" aria-hidden="true">${icon("steam")}${name ? `<img src="assets/${name}.webp" alt="" decoding="async" onerror="this.remove()">` : ""}</span>`;
 }
-// Confirmed source tiles whose identity differs from the legacy text matcher.
+// Source tile positions use the approved recipe order. Carry these associations with
+// the tiles when editing their order or moving them into the bilingual catalog.
 const recipeIngredientIds = {
-  4: { "2 مغارف كبار طماطم معجونة": "paste" },
-  5: { "ملعقة كبيرة معجون طماطم": "paste" },
-  10: { "60غ طماطم مركّزة": "paste" },
-  12: { "20غ معجون طماطم": "paste", "400غ Tomates concassées": "tomatoCan" },
-  17: { "20غ معجون طماطم": "paste", "400غ Tomates concassées": "tomatoCan" },
-  26: { "20غ معجون طماطم": "paste" },
+  4: { 3: "paste" },
+  5: { 7: null, 11: "paste", 29: null },
+  7: { 17: null },
+  10: { 0: "chicken", 9: "paste" },
+  12: { 2: "tomatoCan", 3: "paste" },
+  17: { 2: "tomatoCan", 3: "paste" },
+  19: { 2: null },
+  26: { 5: "paste" },
 };
 
-function ingredientPhoto(recipeId, text) {
+function ingredientPhoto(recipeId, position, text) {
   const associations = recipeIngredientIds[recipeId];
-  if (associations && Object.hasOwn(associations, text))
-    return ingredientPhotos[associations[text]];
+  if (associations && Object.hasOwn(associations, position))
+    return ingredientPhotos[associations[position]];
   const entry = [
     [/خبز|pain/i, "bread"],
     [/جامبون|jambon/i, "ham"],

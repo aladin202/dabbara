@@ -406,6 +406,25 @@ const recipeCategories = { all: ["الكل", "grid"], ...catalog.categories };
 let recipeFilter = "all";
 let recipeQuery = "";
 
+function normalizeRecipeSearch(text) {
+  return text.toLowerCase().normalize("NFKD")
+    .replace(/\p{M}|ـ/gu, "")
+    .replace(/œ/g, "oe")
+    .replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+const recipeSearchIndex = new Map(R.map((recipe) => {
+  const title = normalizeRecipeSearch(recipe.name);
+  const soupAlias = /(?:^| )(?:soupe|شربة|شوربة)(?: |$)/.test(title) ? "soupe شربة شوربة" : "";
+  const ingredients = recipe.ingredients.flatMap(([id]) => {
+    const item = catalog.data.ingredients[id];
+    return [item.name, item.translation];
+  });
+  return [recipe.id, normalizeRecipeSearch([title, soupAlias, ...ingredients].join(" "))];
+}));
+
 function filterRecipes(category) {
   recipeFilter = category;
   app.querySelectorAll(".recipe-filters button").forEach((button) => {
@@ -413,7 +432,7 @@ function filterRecipes(category) {
     button.classList.toggle("selected", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  const query = recipeQuery.trim().toLowerCase();
+  const words = normalizeRecipeSearch(recipeQuery).split(" ").filter(Boolean);
   const order = catalog.data.featured;
   const recipes = [
     ...order.map(get),
@@ -425,7 +444,7 @@ function filterRecipes(category) {
         (r) =>
           (category === "all" ||
             r.category === category) &&
-          r.name.toLowerCase().includes(query),
+          words.every((word) => recipeSearchIndex.get(r.id).includes(word)),
       )
       .map(
         (r) =>

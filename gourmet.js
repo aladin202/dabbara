@@ -59,7 +59,20 @@ const ingredientPhotos = {
 function photo(name) {
   return `<span class="photo" aria-hidden="true">${icon("steam")}${name ? `<img src="assets/${name}.webp" alt="" decoding="async" onerror="this.remove()">` : ""}</span>`;
 }
-function ingredientPhoto(text) {
+// Confirmed source tiles whose identity differs from the legacy text matcher.
+const recipeIngredientIds = {
+  4: { "2 مغارف كبار طماطم معجونة": "paste" },
+  5: { "ملعقة كبيرة معجون طماطم": "paste" },
+  10: { "60غ طماطم مركّزة": "paste" },
+  12: { "20غ معجون طماطم": "paste", "400غ Tomates concassées": "tomatoCan" },
+  17: { "20غ معجون طماطم": "paste", "400غ Tomates concassées": "tomatoCan" },
+  26: { "20غ معجون طماطم": "paste" },
+};
+
+function ingredientPhoto(recipeId, text) {
+  const associations = recipeIngredientIds[recipeId];
+  if (associations && Object.hasOwn(associations, text))
+    return ingredientPhotos[associations[text]];
   const entry = [
     [/خبز|pain/i, "bread"],
     [/جامبون|jambon/i, "ham"],

@@ -279,7 +279,7 @@ function recipeTitle(recipe) {
   return recipe.name.replace(/\p{Extended_Pictographic}/gu, "").trim();
 }
 
-function recipeBody(source) {
+function recipeBody(source, recipeId) {
   let mode = "intro";
   let step = 0;
   let check = 0;
@@ -310,7 +310,7 @@ function recipeBody(source) {
       if (!value) continue;
       tiles.push(
         '<label class="recipe-check ingredient">' +
-          photo(ingredientPhoto(value)) +
+          photo(ingredientPhoto(recipeId, value)) +
           "<bdi>" +
           esc(value) +
           "</bdi>" +
@@ -387,7 +387,7 @@ function recipeScreen(id) {
     (r.ingredientCoverage === "partial" ? '<p lang="fr" dir="ltr">Courses : quantités partielles. Vérifiez les variantes et les quantités indiquées dans la fiche.</p>' : "") +
     metrics(id, r.body.split(/(?:^|\n)(?:المقادير|خلطة التوابل)/, 1)[0]) +
     '<div class="recipe-body">' +
-    recipeBody(r.body) +
+    recipeBody(r.body, id) +
     "</div></section>" +
     '<div class="cook-dock"><button class="cook-launch" onclick="startCooking(' +
     id +

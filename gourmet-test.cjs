@@ -25,10 +25,12 @@ const types = {
 
 async function startServer(root) {
   const faults = new Map();
+  const faultHits = new Map();
   const server = http.createServer(async (request, response) => {
     const pathname = new URL(request.url, "http://localhost").pathname;
     if (faults.has(pathname)) {
       const fault = faults.get(pathname);
+      faultHits.set(pathname, (faultHits.get(pathname) ?? 0) + 1);
       if (fault === "disconnect") {
         request.socket.destroy();
         return;
@@ -60,6 +62,7 @@ async function startServer(root) {
     url: "http://127.0.0.1:" + server.address().port,
     close: () => server.close(),
     faults,
+    faultHits,
     setRoot: (next) => {
       root = next;
     },
@@ -212,18 +215,22 @@ async function verifyUpdate(browser, server, version, previous) {
       page.evaluate(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
         return new Promise((resolve, reject) => {
-          registration.addEventListener(
-            "updatefound",
-            () => {
-              const candidate = registration.installing;
-              candidate.addEventListener("statechange", () => {
-                if (["installed", "redundant"].includes(candidate.state))
-                  resolve(candidate.state);
-              });
-            },
-            { once: true },
-          );
-          registration.update().catch(reject);
+          const found = () => {
+            const candidate = registration.installing ?? registration.waiting;
+            // A rejected candidate can be cleared before Chromium delivers updatefound.
+            if (!candidate) return resolve("redundant");
+            const check = () => {
+              if (["installed", "redundant"].includes(candidate.state))
+                resolve(candidate.state);
+            };
+            candidate.addEventListener("statechange", check);
+            check();
+          };
+          registration.addEventListener("updatefound", found, { once: true });
+          registration.update().catch((error) => {
+            registration.removeEventListener("updatefound", found);
+            reject(error);
+          });
         });
       });
 
@@ -231,7 +238,19 @@ async function verifyUpdate(browser, server, version, previous) {
     // Each blocked deployment must leave the old controller/cache intact.
     for (const fault of [404, 503, "disconnect", 200]) {
       server.faults.set("/app.js", fault);
-      assert.equal(await updateWorker(), "redundant");
+      const hitsBefore = server.faultHits.get("/app.js") ?? 0;
+      let state;
+      try {
+        state = await updateWorker();
+      } catch (error) {
+        if (!error.message.includes("with script ('Unknown'): Not found")) throw error;
+        // Chromium can reject the request before creating an install candidate.
+        // Retry once so the test still verifies a candidate rejected by the fault.
+        state = await updateWorker();
+      }
+      assert.equal(state, "redundant");
+      assert((server.faultHits.get("/app.js") ?? 0) > hitsBefore,
+        "The rejected install must have requested the faulty shell");
       assert.deepEqual(await page.evaluate(() => caches.keys()), [oldCache]);
       assert.deepEqual(await readData(), expected);
     }
@@ -712,6 +731,164 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyJournalUpdate(browser, server, previous) {
+  const context = await makeContext(browser, 390);
+  try {
+    server.setRoot(previous);
+    let page = await context.newPage();
+    await page.clock.setFixedTime(stamp);
+    await page.goto(server.url);
+    await page.locator(".meal").first().waitFor();
+    await page.reload();
+    await page.locator(".meal").first().waitFor();
+    const oldWorkerSource = await fs.readFile(path.join(previous, "sw.js"), "utf8");
+    const oldCache = "dabbara-v7-" + oldWorkerSource.match(/const RELEASE = "([^"]+)"/)[1];
+    const archive = await page.evaluate(async () => {
+      await Journal.commit("purchase", "2026-12-06", {
+        lines: [{ ingredient: "egg", quantity: 12, totalCents: 199 }],
+      }, "receipt-before-basket");
+      return Journal.exportData();
+    });
+
+    server.setRoot(__dirname);
+    const workerEvent = context.waitForEvent("serviceworker");
+    await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      await registration.update();
+    });
+    await page.waitForFunction(async () =>
+      Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+    const nextWorker = await workerEvent;
+    await page.close();
+    // Wait for activation with no in-scope page, so the new navigation cannot pin the old worker again.
+    await nextWorker.evaluate((previousName) => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        clearInterval(check);
+        reject(new Error("L’ancien cache ne s’est pas libéré après fermeture des clients."));
+      }, 5000);
+      const check = setInterval(async () => {
+        if ((await caches.keys()).includes(previousName)) return;
+        clearInterval(check);
+        clearTimeout(timeout);
+        resolve();
+      }, 50);
+    }), oldCache);
+    page = await context.newPage();
+    await page.clock.setFixedTime(stamp);
+    await page.goto(server.url);
+    await page.locator(".meal").first().waitFor();
+    assert.equal(await page.evaluate(() => Journal.exportData()), archive);
+    assert.equal(await page.evaluate(() => Journal.value("stock:egg")), "12");
+    await go(page, "Courses");
+    await page.locator("#purchase-basket").waitFor();
+    console.log("Journal-enabled V7 update: receipt and stock retained in IndexedDB");
+  } finally {
+    server.setRoot(__dirname);
+    await context.close();
+  }
+}
+
+async function verifyBasket(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const first = await context.newPage();
+    await first.clock.setFixedTime(stamp);
+    await first.goto(url);
+    await first.locator(".meal").first().waitFor();
+    const setup = await first.evaluate(async () => {
+      const w = week(date);
+      const shopping = totals(w);
+      const initial = shopping.egg - 8;
+      await Journal.commit("recount", key(date), { ingredient: "egg", quantity: initial });
+      return { scope: key(w), initial, offList: Object.keys(CATALOG).find((item) => !(item in shopping)) };
+    });
+    await go(first, "Courses");
+    const eggs = first.locator('[data-key="buy:' + setup.scope + ':egg"]');
+    assert.equal(await eggs.inputValue(), "8");
+    await eggs.check();
+    await first.locator(".shopping-progress").filter({ hasText: "1 /" }).waitFor();
+    assert.equal(await first.evaluate((scope) => Journal.draft(scope), setup.scope), null);
+    assert.equal(await first.evaluate(() => Journal.value("stock:egg")), String(setup.initial));
+
+    await first.locator('[data-basket-add="egg"]').click();
+    const eggLine = first.locator('.basket-line[data-ingredient="egg"]');
+    assert.equal(await eggLine.locator("[data-quantity]").inputValue(), "8");
+    await eggLine.locator("[data-pack]").fill("12");
+    await eggLine.locator("[data-pack-price]").fill("3.50");
+    assert.match(await eggLine.locator("[data-line-quote]").innerText(), /1 paquet.*surplus.*4.*3\.50/);
+    await eggLine.locator("[data-quantity]").fill("12");
+
+    await first.locator("#basket-extra").selectOption(setup.offList);
+    await first.locator("#basket-add").click();
+    const extraLine = first.locator('.basket-line[data-ingredient="' + setup.offList + '"]');
+    assert.equal(await extraLine.locator("[data-quantity]").inputValue(), "");
+    await first.getByRole("button", { name: "Valider les achats" }).click();
+    await first.locator("#basket-status").filter({ hasText: "Indiquez la quantité" }).waitFor();
+    await extraLine.locator("[data-quantity]").fill("2");
+    await extraLine.locator("[data-price]").fill("0");
+    await first.locator('[name="purchaseDay"]').fill("2026-12-12");
+    await first.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    await first.locator("#basket-status").filter({ hasText: "Brouillon enregistré" }).waitFor();
+    const saved = await first.evaluate((scope) => Journal.draft(scope), setup.scope);
+    assert.equal(saved.purchaseDay, "2026-12-12");
+    assert.equal(saved.lines[0].totalCents, null);
+    assert.equal(saved.lines[1].totalCents, 0);
+    await capture(first, "after", 390, "12-basket");
+    await first.reload();
+    assert.equal(await eggLine.locator("[data-quantity]").inputValue(), "12");
+
+    const second = await context.newPage();
+    await second.clock.setFixedTime(stamp);
+    await second.goto(first.url());
+    await second.getByRole("button", { name: "Valider les achats" }).waitFor();
+    await Promise.all([first, second].map((page) =>
+      page.getByRole("button", { name: "Valider les achats" }).click()));
+    await Promise.all([first, second].map((page) =>
+      page.locator("#basket-status").filter({ hasText: "Achats enregistrés" }).waitFor()));
+    await first.waitForFunction(({ scope }) => Journal.draft(scope) === null, setup);
+    await first.evaluate(() => Journal.refresh());
+    const result = await first.evaluate(() => {
+      const archive = Journal.readArchive(Journal.exportData()).candidate;
+      return { stock: Journal.value("stock:egg"), purchases: Object.values(archive.receipts) };
+    });
+    assert.equal(result.stock, String(setup.initial + 12));
+    assert.equal(result.purchases.length, 1);
+    assert.equal(result.purchases[0].id, "draft-purchase:" + saved.id);
+    assert.equal(result.purchases[0].day, "2026-12-12");
+    assert.deepEqual(result.purchases[0].lines.map((line) => line.totalCents), [null, 0]);
+    const editedRetry = await second.evaluate(async (draft) => {
+      const edited = { ...draft, lines: [{ ...draft.lines[0], quantity: 24 }, ...draft.lines.slice(1)] };
+      try {
+        await Journal.checkout(edited);
+      } catch (error) {
+        return error.message;
+      }
+      return "";
+    }, saved);
+    assert.match(editedRetry, /Identifiant d.opération déjà utilisé/);
+    assert.equal(await first.locator('[data-basket-add="egg"]').count(), 0);
+    await first.getByText(/Déjà couverts par le stock/).click();
+    assert.match(await first.locator(".shopping-covered").innerText(), /Œufs/);
+
+    const partial = first.locator("[data-basket-add]").first();
+    const partialItem = await partial.getAttribute("data-basket-add");
+    const prior = await first.evaluate((item) => ({
+      before: stock(item), missing: need(item, totals(week(period))[item]),
+    }), partialItem);
+    await partial.click();
+    const partialLine = first.locator('.basket-line[data-ingredient="' + partialItem + '"]');
+    await partialLine.locator("[data-quantity]").fill(String(prior.missing / 2));
+    await first.getByRole("button", { name: "Valider les achats" }).click();
+    await first.locator("#basket-status").filter({ hasText: "Achats enregistrés" }).waitFor();
+    assert.equal(await first.evaluate((item) => stock(item), partialItem), prior.before + prior.missing / 2);
+    assert(await first.locator('[data-basket-add="' + partialItem + '"]').isVisible());
+    console.log("Basket: checkboxes, known packs, unknown/free prices, date, partial purchase and same-draft two-tab checkout passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyStaleDinner(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1105,7 +1282,8 @@ async function verifyRecipeCatalog(browser, url) {
     await page.waitForFunction(() => !Journal.preparation(key(date), "dinner"));
     assert.equal(await page.evaluate(() => Journal.value("stock:greenBean")), "600");
     await go(page, "Courses");
-    assert.match(await page.locator("#app").innerText(), /Haricots verts/);
+    await page.locator(".shopping-covered summary").click();
+    assert.match(await page.locator(".shopping-covered").innerText(), /Haricots verts/);
     assert.match(await page.locator("#app").innerText(), /estimation partielle/);
     // Load a data-only addition through the app entry point. Keep the fixture out of the release.
     const extension = await browser.newContext({ serviceWorkers: "block" });
@@ -1310,6 +1488,7 @@ async function verifyNavigation(browser, url) {
         "Mobile screenshots and overflow checks passed at " + width + " px",
       );
     }
+    await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);
     await verifyJournal(browser, server.url);
     await verifyAuditedQuantities(browser, server.url);
@@ -1320,6 +1499,7 @@ async function verifyNavigation(browser, url) {
     }
     await verifyMidnight(browser, server.url);
     await verifyNavigation(browser, server.url);
+    if (process.env.JOURNAL_BASELINE) await verifyJournalUpdate(browser, server, process.env.JOURNAL_BASELINE);
     await verify(server.url, profile);
     console.log(
       "37 recipes, cooking, stock, planning, shopping, budget, mocked prices, installability and offline checks passed",

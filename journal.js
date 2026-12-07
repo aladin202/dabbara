@@ -95,12 +95,42 @@ const Journal = (() => {
     const event = { id, type, day, recordedAt, data, sequence };
 
     switch (type) {
-      case "purchase":
+      case "draftUpdate": {
+        requireRule(endOfWeek(day) === day);
+        checkedDate(data.purchaseDay);
+        const draft = state.drafts?.[day];
+        requireRule((draft?.revision ?? null) === data.expectedRevision,
+          "Le brouillon a changé dans une autre fenêtre. Rechargez-le avant de continuer.");
+        requireRule(Array.isArray(data.lines));
+        const seen = new Set();
+        for (const line of data.lines) {
+          requireRule(itemExists(line.ingredient) && !seen.has(line.ingredient));
+          requireRule(line.quantity === null || quantity(line.quantity) && line.quantity > 0);
+          requireRule(line.totalCents === null || cents(line.totalCents));
+          requireRule(line.packSize === null || quantity(line.packSize) && line.packSize > 0);
+          requireRule(line.packPriceCents === null || line.packSize !== null && cents(line.packPriceCents));
+          seen.add(line.ingredient);
+        }
+        event.draftId = draft?.id ?? id;
+        (state.drafts ??= {})[day] = {
+          id: event.draftId, revision: id, week: day, purchaseDay: data.purchaseDay, lines: data.lines,
+        };
+        break;
+      }
+      case "purchase": {
         validateLines(data.lines);
+        if (data.draft) {
+          const draft = state.drafts?.[data.draft.week];
+          requireRule(draft?.id === data.draft.id && draft.revision === data.draft.revision &&
+            id === "draft-purchase:" + draft.id && day === draft.purchaseDay && equal(draft.lines, data.lines),
+            "Le brouillon a changé ou a déjà été validé. Rechargez le panier.");
+          delete state.drafts[draft.week];
+        }
         for (const [item, delta] of differences([], data.lines))
           updateStock(state, item, sum(stock(state, item), delta));
         state.receipts[id] = { id, day, lines: data.lines, sequence, revision: id };
         break;
+      }
       case "purchaseCorrection": {
         const receipt = Object.hasOwn(state.receipts, data.receiptId) && state.receipts[data.receiptId];
         requireRule(receipt && receipt.revision === data.expectedRevision && receipt.day === day,
@@ -332,6 +362,27 @@ const Journal = (() => {
     return event;
   }
 
+  function draft(week) {
+    return view?.drafts?.[week] ?? null;
+  }
+
+  async function saveDraft(week, expected, purchaseDay, lines) {
+    const current = draft(week);
+    if (current && current.revision === expected && current.purchaseDay === purchaseDay &&
+        equal(current.lines, lines)) return current;
+    const event = await commit("draftUpdate", week, {
+      expectedRevision: expected, purchaseDay, lines,
+    });
+    return { id: event.draftId, revision: event.id, week, purchaseDay, lines };
+  }
+
+  function checkout(draft) {
+    return commit("purchase", draft.purchaseDay, {
+      lines: draft.lines,
+      draft: { id: draft.id, week: draft.week, revision: draft.revision },
+    }, "draft-purchase:" + draft.id);
+  }
+
   function exportData() {
     return JSON.stringify({ format, version: 3, opening: view.opening,
       commands: view.events.map(({ id, type, day, recordedAt, data }) => ({ id, type, day, recordedAt, data })) }, null, 2);
@@ -375,6 +426,7 @@ const Journal = (() => {
   window.addEventListener("storage", () => { if (view) publish(view); });
 
   return { start, refresh, commit, budget, value, status, storageView, exportData, readArchive, restoreArchive,
+    draft, saveDraft, checkout,
     onChange: (listener) => listeners.push(listener),
     isEmpty: () => !Object.keys(view.opening).length && !view.events.length,
     matches: (candidate) => matches(view, candidate),

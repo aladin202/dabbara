@@ -236,10 +236,16 @@ const Journal = (() => {
         const original = state.values["spent:" + day];
         const originalCents = Math.round(Number(original) * 100);
         requireRule(original !== undefined && cents(originalCents) && nonempty(data.reason));
+        if ((!replay || data.expectedManualCents !== undefined) &&
+            data.expectedManualCents !== originalCents) {
+          const error = new Error("La saisie manuelle a changé. Vérifiez le montant et confirmez de nouveau.");
+          error.manualChanged = true;
+          throw error;
+        }
         const prior = Object.hasOwn(state.reconciliations, day) && state.reconciliations[day];
         requireRule((prior?.id ?? null) === data.expectedRevision, "Le rapprochement a changé.");
         const weekReceipts = receiptsForWeek(state, day);
-        requireRule(Array.isArray(data.included) && weekReceipts.length > 0 &&
+        requireRule(Array.isArray(data.included) && (weekReceipts.length > 0 || prior) &&
           data.included.length === weekReceipts.length,
           "Indiquez le rapprochement de chaque reçu de cette semaine, y compris ceux hors agrégat.");
         const seen = new Set();

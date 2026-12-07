@@ -18,7 +18,8 @@ const Budget = (() => {
     const details = Journal.budget(key(w));
     const past = key(w) < key(week(new Date()));
     const target = details.target?.amountCents ?? (past ? null : details.defaultTarget.amountCents);
-    const contested = details.receipts > 0 && details.manualCents !== null && details.residualCents === null;
+    const contested = details.manualCents !== null && details.residualCents === null &&
+      (details.receipts > 0 || details.reconciliation !== null);
     const actual = details.incomplete || contested ? null :
       details.receipts ? details.knownCents + (details.residualCents ?? 0) : details.manualCents ?? 0;
     const remaining = target === null || actual === null ? null : target - actual;
@@ -90,16 +91,20 @@ const Budget = (() => {
 
   function reconciliationMarkup(budget, receipts) {
     const active = receipts.filter((receipt) => receipt.lines.length);
-    if (budget.manualCents === null || !active.length) return "";
+    if (budget.manualCents === null || (!active.length && !budget.contested)) return "";
+    const action = active.length ? "Confirmer le rapprochement" : "Confirmer la saisie seule";
+    const instructions = active.length
+      ? "Pour chaque reçu, indiquez la part déjà incluse dans la saisie manuelle. Saisissez 0 € si le reçu est hors agrégat."
+      : "Aucun reçu actif. Confirmez que la saisie manuelle de " + money(budget.manualCents) + " reste valable.";
     return '<details class="budget-reconciliation"><summary>Rapprocher la saisie et les reçus</summary>' +
-      '<p>Pour chaque reçu, indiquez la part déjà incluse dans la saisie manuelle. Saisissez 0 € si le reçu est hors agrégat.</p>' +
+      '<p>' + instructions + '</p>' +
       '<form id="budget-reconcile">' + active.map((receipt, index) => {
         const previous = budget.reconciliation?.included.find((line) =>
           line.receiptId === receipt.id && line.revision === receipt.revision);
         return '<label>Part incluse · ' + dateLabel(parseDate(receipt.day)) + ' · ' + receiptAmount(receipt) +
           field("included-" + index, previous?.amountCents ?? null, true) + '</label>';
       }).join("") + '<label>Motif du rapprochement<input name="reason" required></label>' +
-      '<button>Confirmer le rapprochement</button></form></details>';
+      '<button>' + action + '</button></form></details>';
   }
 
   function markup(w) {
@@ -140,7 +145,17 @@ const Budget = (() => {
             app.querySelector("#budget-status").textContent = "Budget mis à jour.";
           }
         } catch (error) {
-          status.textContent = error.message;
+          if (error.manualChanged && status.isConnected) {
+            await Journal.refresh().catch(() => {});
+            if (status.isConnected) {
+              render();
+              app.querySelector("#budget-status").textContent = error.message;
+              const details = app.querySelector(".budget-reconciliation");
+              if (details) details.open = true;
+            }
+          } else {
+            status.textContent = error.message;
+          }
         } finally {
           button.disabled = false;
         }
@@ -162,6 +177,7 @@ const Budget = (() => {
     const active = receipts.filter((receipt) => receipt.lines.length);
     submit(app.querySelector("#budget-reconcile"), (fields) => Journal.commit("reconcile", day, {
       reason: fields.reason.value, expectedRevision: budget.reconciliation?.id ?? null,
+      expectedManualCents: budget.manualCents,
       included: active.map((receipt, index) => ({
         receiptId: receipt.id, revision: receipt.revision,
         amountCents: parseMoney(fields["included-" + index]),

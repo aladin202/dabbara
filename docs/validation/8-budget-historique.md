@@ -6,7 +6,7 @@ Le budget suit la semaine locale samedi–vendredi. Confirmer la cible l’enreg
 
 ## Réel et rapprochement
 
-Les reçus sont rangés selon leur date d’achat. Une ligne sans prix rend le total partiel. Une saisie manuelle et des reçus coexistent comme deux sources distinctes jusqu’au rapprochement. Pour chaque reçu, indiquer la part incluse dans la saisie et le motif. Exemple : 100 € saisis, 30 € de reçus déjà inclus, résiduel 70 € et réel consolidé 100 €. Un reçu ajouté ou corrigé invalide le rapprochement courant. La décision précédente reste dans le journal.
+Les reçus sont rangés selon leur date d’achat. Une ligne sans prix rend le total partiel. Une saisie manuelle et des reçus coexistent comme deux sources distinctes jusqu’au rapprochement. Pour chaque reçu, indiquer la part incluse dans la saisie et le motif. Exemple : 100 € saisis, 30 € de reçus déjà inclus, résiduel 70 € et réel consolidé 100 €. Un reçu ajouté, corrigé ou annulé invalide le rapprochement courant. Après l’annulation du dernier reçu, le réel reste indéterminé jusqu’à confirmation motivée de la saisie seule. À la confirmation, la transaction compare aussi le montant manuel affiché au montant enregistré. Si ce dernier a changé, le rapprochement est refusé et l’écran charge les données courantes. Les décisions précédentes restent dans le journal.
 
 Pour corriger un reçu, ouvrir son détail, modifier quantité ou prix, ou retirer une ligne. Le motif est requis. Retirer toutes les lignes annule le reçu. La transaction conserve le reçu original et la révision, applique la correction de stock selon les règles de recomptage et garde la date métier. Une concurrence avec une autre correction provoque un refus explicite.
 

@@ -311,7 +311,7 @@ function recipeBody(source, recipeId) {
       if (!value) continue;
       tiles.push(
         '<label class="recipe-check ingredient">' +
-          photo(ingredientPhoto(recipeId, ingredientPosition++, value)) +
+          photo(ingredientPhoto(recipeId, ingredientPosition++)) +
           "<bdi>" +
           esc(value) +
           "</bdi>" +

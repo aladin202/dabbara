@@ -59,48 +59,49 @@ const ingredientPhotos = {
 function photo(name) {
   return `<span class="photo" aria-hidden="true">${icon("steam")}${name ? `<img src="assets/${name}.webp" alt="" decoding="async" onerror="this.remove()">` : ""}</span>`;
 }
-// Source tile positions use the approved recipe order. Carry these associations with
-// the tiles when editing their order or moving them into the bilingual catalog.
+// Positions refer to the ingredient tiles in the approved source order.
+// Unmapped tiles retain the neutral pictogram. Keep these IDs with the tiles
+// when moving recipe content into the bilingual catalog.
 const recipeIngredientIds = {
-  4: { 3: "paste" },
-  5: { 7: null, 11: "paste", 29: null },
-  7: { 17: null },
-  10: { 0: "chicken", 9: "paste" },
-  12: { 2: "tomatoCan", 3: "paste" },
-  17: { 2: "tomatoCan", 3: "paste" },
-  19: { 2: null },
-  26: { 5: "paste" },
+  1: { 1: "garlic", 12: "chicken", 14: "egg", 15: "lemon" },
+  2: { 0: "bread", 1: "beef", 3: "onion", 4: "cheese", 12: "butter", 13: "garlic", 14: "cream", 19: "cheese", 22: "potato" },
+  3: { 0: "chicken", 1: "potato", 3: "cream", 5: "butter", 7: "garlic" },
+  4: { 0: "pasta", 2: "cream", 3: "paste", 4: "garlic", 8: "cheese", 9: "lemon" },
+  5: { 9: "butter", 10: "garlic", 11: "paste" },
+  6: { 0: "chicken", 3: "lemon", 4: "garlic", 12: "onion", 15: "onion", 16: "lemon", 23: "garlic", 24: "lemon" },
+  7: { 0: "chicken", 8: "butter", 9: "garlic", 12: "pasta", 13: "garlic", 16: "cheese" },
+  8: { 6: "egg" },
+  9: { 1: "lentil", 2: "carrot", 3: "potato", 5: "onion", 6: "garlic", 8: "cream" },
+  10: { 0: "chicken", 9: "paste", 11: "lemon", 15: "garlic", 17: "lemon" },
+  11: { 0: "pasta", 1: "chicken", 2: "mushroom", 3: "cream", 4: "onion", 5: "garlic", 6: "oil", 7: "butter", 8: "cheese", 12: "garlic" },
+  12: { 0: "pasta", 1: "beef", 2: "tomatoCan", 3: "paste", 4: "onion", 5: "garlic", 6: "carrot", 7: "oil", 8: "cheese" },
+  13: { 0: "chicken", 1: "rice", 2: "cream", 3: "onion", 4: "garlic", 5: "oil", 6: "butter", 11: "garlic" },
+  14: { 0: "chicken", 1: "potato", 2: "cream", 3: "cheese", 4: "oil" },
+  15: { 0: "rice", 1: "chicken", 2: "frozenVeg", 5: "egg", 6: "garlic", 7: "oil" },
+  16: { 0: "steak", 1: "potato", 2: "cream", 3: "butter", 4: "oil" },
+  17: { 0: "beef", 1: "rice", 2: "tomatoCan", 3: "paste", 4: "onion", 5: "garlic", 6: "oil" },
+  18: { 0: "potato", 1: "beef", 2: "cream", 3: "cheese", 4: "onion", 5: "garlic", 6: "oil" },
+  19: { 0: "salmon", 1: "potato", 3: "oil", 4: "lemon", 5: "garlic" },
+  20: { 0: "potato", 1: "tuna", 2: "cheese", 4: "oil" },
+  21: { 0: "tortilla", 1: "chicken", 2: "cheese", 3: "lettuce", 4: "tomato", 5: "yogurt", 6: "lemon", 7: "oil" },
+  22: { 0: "tortilla", 1: "beef", 2: "cheese", 3: "onion", 4: "pepper", 5: "oil" },
+  23: { 0: "egg", 1: "mushroom", 2: "cheese", 3: "onion", 4: "oil", 5: "bread" },
+  24: { 0: "chicken", 1: "lettuce", 2: "bread", 3: "cheese", 4: "yogurt", 6: "lemon", 7: "garlic", 8: "oil" },
+  25: { 0: "rice", 1: "tuna", 2: "egg", 3: "corn", 4: "cucumber", 5: "tomato", 6: "oil", 7: "lemon" },
+  26: { 0: "lentil", 1: "carrot", 2: "potato", 3: "onion", 4: "garlic", 5: "paste", 6: "oil", 11: "bread" },
+  27: { 0: "egg", 1: "cheese", 2: "butter", 3: "bread" },
+  28: { 0: "egg", 1: "tuna", 2: "oil", 3: "bread" },
+  29: { 0: "bread", 1: "egg", 2: "cheese", 3: "oil" },
+  30: { 0: "bread", 1: "tuna", 2: "freshCheese", 3: "cucumber", 4: "lemon" },
+  31: { 0: "tortilla", 1: "egg", 2: "cheese", 3: "oil" },
+  32: { 0: "bread", 1: "ham", 2: "cheese", 3: "freshCheese", 4: "butter" },
+  33: { 0: "bread", 1: "avocado", 2: "egg", 3: "lemon" },
+  34: { 0: "bread", 1: "cheese", 2: "oil" },
+  35: { 0: "egg", 1: "tuna", 2: "bread", 3: "oil" },
+  36: { 0: "egg", 1: "tomato", 2: "onion", 3: "oil", 4: "bread" },
+  37: { 0: "bread", 1: "freshCheese", 2: "cucumber", 3: "oil" },
 };
 
-function ingredientPhoto(recipeId, position, text) {
-  const associations = recipeIngredientIds[recipeId];
-  if (associations && Object.hasOwn(associations, position))
-    return ingredientPhotos[associations[position]];
-  const entry = [
-    [/خبز|pain/i, "bread"],
-    [/جامبون|jambon/i, "ham"],
-    [/جبن طري|fromage frais/i, "freshCheese"],
-    [/جبن|شيدار|gruyère|emmental/i, "cheese"],
-    [/زبدة|beurre/i, "butter"],
-    [/عظم|œuf/i, "egg"],
-    [/بطاطا/, "potato"],
-    [/بصل/, "onion"],
-    [/ثوم/, "garlic"],
-    [/طماطم/, "tomato"],
-    [/روز/, "rice"],
-    [/مقرونة|سباغيتي/, "pasta"],
-    [/أفوكادو/, "avocado"],
-    [/كروفات|كروفيت/, null],
-    [/دجاج/, "chicken"],
-    [/لحم مفروم/, "beef"],
-    [/خيار.*مخل/, null],
-    [/خيار/, "cucumber"],
-    [/تن(?:\s|$)|thon/i, "tuna"],
-    [/بروكولي|brocoli/i, "broccoli"],
-    [/قارص|citron/i, "lemon"],
-    [/جزر|carotte/i, "carrot"],
-    [/كريمة|crème/i, "cream"],
-    [/عدس|lentille/i, "lentil"],
-  ].find(([pattern]) => pattern.test(text));
-  return ingredientPhotos[entry?.[1]];
+function ingredientPhoto(recipeId, position) {
+  return ingredientPhotos[recipeIngredientIds[recipeId]?.[position]];
 }

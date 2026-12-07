@@ -741,7 +741,8 @@ async function verifyJournalUpdate(browser, server, previous) {
     await page.locator(".meal").first().waitFor();
     await page.reload();
     await page.locator(".meal").first().waitFor();
-    const oldCache = await page.evaluate(async () => (await caches.keys())[0]);
+    const oldWorkerSource = await fs.readFile(path.join(previous, "sw.js"), "utf8");
+    const oldCache = "dabbara-v7-" + oldWorkerSource.match(/const RELEASE = "([^"]+)"/)[1];
     const archive = await page.evaluate(async () => {
       await Journal.commit("purchase", "2026-12-06", {
         lines: [{ ingredient: "egg", quantity: 12, totalCents: 199 }],
@@ -750,19 +751,31 @@ async function verifyJournalUpdate(browser, server, previous) {
     });
 
     server.setRoot(__dirname);
+    const workerEvent = context.waitForEvent("serviceworker");
     await page.evaluate(async () => {
       const registration = await navigator.serviceWorker.getRegistration();
       await registration.update();
     });
     await page.waitForFunction(async () =>
       Boolean((await navigator.serviceWorker.getRegistration())?.waiting));
+    const nextWorker = await workerEvent;
     await page.close();
+    // Wait for activation with no in-scope page, so the new navigation cannot pin the old worker again.
+    await nextWorker.evaluate((previousName) => new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        clearInterval(check);
+        reject(new Error("L’ancien cache ne s’est pas libéré après fermeture des clients."));
+      }, 5000);
+      const check = setInterval(async () => {
+        if ((await caches.keys()).includes(previousName)) return;
+        clearInterval(check);
+        clearTimeout(timeout);
+        resolve();
+      }, 50);
+    }), oldCache);
     page = await context.newPage();
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
-    await page.locator(".meal").first().waitFor();
-    await page.waitForFunction(async (previousName) => !(await caches.keys()).includes(previousName), oldCache);
-    await page.reload();
     await page.locator(".meal").first().waitFor();
     assert.equal(await page.evaluate(() => Journal.exportData()), archive);
     assert.equal(await page.evaluate(() => Journal.value("stock:egg")), "12");

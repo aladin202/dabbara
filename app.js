@@ -26,6 +26,7 @@ const index = (d) =>
   );
 const mod = (n, m) => ((n % m) + m) % m;
 function plannedRecipe(d, slot, read) {
+  if (slot === "lunch") return get(Number(read("lunch:" + key(d))))?.id ?? null;
   const rotation = slot === "breakfast" ? breakfasts : dinners;
   if (slot === "dinner") {
     const selected = get(Number(read("meal:" + key(d))));
@@ -34,7 +35,11 @@ function plannedRecipe(d, slot, read) {
   return rotation[mod(index(d), rotation.length)];
 }
 const dinner = (d) => plannedRecipe(d, "dinner", Journal.value);
-const meals = (d) => [plannedRecipe(d, "breakfast", Journal.value), dinner(add(d, -1)), dinner(d)];
+const meals = (d) => [
+  plannedRecipe(d, "breakfast", Journal.value),
+  plannedRecipe(d, "lunch", Journal.value) ?? Journal.leftover(key(d))?.recipeId ?? dinner(add(d, -1)),
+  dinner(d),
+];
 const week = (d) => add(d, -mod(d.getDay() + 1, 7));
 const esc = (s) =>
   String(s).replace(
@@ -464,6 +469,8 @@ function upcomingRecipes(w) {
   for (let i = 0; i < 7; i++) {
     const day = add(w, i);
     if (!cooked(day, "breakfast")) recipes.push(get(meals(day)[0]));
+    const replacement = plannedRecipe(day, "lunch", Journal.value);
+    if (replacement && !cooked(day, "lunch")) recipes.push(get(replacement));
     if (!cooked(day, "dinner")) recipes.push(get(dinner(day)));
   }
   return recipes;
@@ -510,6 +517,8 @@ function showJournalError(error) {
 
 async function toggleCook(slot, id, on) {
   const day = key(menuDate());
+  const reserveLeftover = slot === "dinner" &&
+    Boolean(app.querySelector("[data-reserve-leftover]")?.checked);
   try {
     if (on) {
       const recipe = get(id);
@@ -523,7 +532,8 @@ async function toggleCook(slot, id, on) {
         }
         try {
           await Journal.commit("prepare", day, { slot, recipeId: id,
-            revision: recipe.ingredientRevision, confirmedShortage: shortage }, operation);
+            revision: recipe.ingredientRevision, confirmedShortage: shortage,
+            ...(slot === "dinner" ? { reserveLeftover } : {}) }, operation);
           break;
         } catch (error) {
           if (!error.shortage) throw error;
@@ -716,7 +726,7 @@ function contextualBack() {
 
 function mealCard(id, label, slot) {
   const checked =
-    slot !== "lunch" &&
+    (slot !== "lunch" || plannedRecipe(menuDate(), "lunch", Journal.value)) &&
     '<label><input type="checkbox" ' +
       (cooked(menuDate(), slot) ? "checked" : "") +
       ' data-slot="' +
@@ -739,9 +749,59 @@ function mealCard(id, label, slot) {
     esc(recipeTitle(get(id))) +
     '">الوصفة</button>' +
     (checked || "") +
+    (slot === "dinner" && !cooked(menuDate(), slot)
+      ? '<label lang="fr"><input type="checkbox" data-reserve-leftover> Réserver une portion pour demain</label>'
+      : "") +
+    (slot === "lunch" ? lunchControls(menuDate()) : "") +
     "</div></article>"
   );
 }
+
+function lunchControls(selected) {
+  const day = key(selected);
+  const leftover = Journal.leftover(day);
+  const replacement = plannedRecipe(selected, "lunch", Journal.value);
+  if (leftover?.consumedBy)
+    return '<p lang="fr">Reste consommé</p><button data-leftover-undo>Annuler la confirmation</button>';
+  if (cooked(selected, "lunch")) return "";
+  const status = leftover
+    ? '<p lang="fr">Portion réservée au dîner du ' + dateLabel(add(selected, -1)) + '</p>'
+    : '<p lang="fr">Reste prévu, portion indisponible</p>';
+  const options = dinners.map((id) => '<option value="' + id + '"' +
+    (id === replacement ? " selected" : "") + '>' + esc(recipeTitle(get(id))) + '</option>').join("");
+  return (replacement ? "" : status) +
+    (leftover && !replacement ? '<button data-leftover-use>Confirmer le reste consommé</button>' : "") +
+    '<label lang="fr">Déjeuner de remplacement <select data-lunch-plan>' +
+    '<option value="">Reste du dîner précédent</option>' + options + '</select></label>';
+}
+
+async function updateLunch(control) {
+  const day = key(menuDate());
+  const leftover = Journal.leftover(day);
+  try {
+    if (control.matches("[data-leftover-use]") && leftover)
+      await Journal.commit("consumeLeftover", day, { preparationId: leftover.preparationId });
+    if (control.matches("[data-leftover-undo]") && leftover?.consumedBy)
+      await Journal.commit("cancelLeftover", day, { expectedConsumption: leftover.consumedBy });
+    if (control.matches("[data-lunch-plan]"))
+      await Journal.commit("planLunch", day, { recipeId: Number(control.value) || null,
+        expectedRecipe: Journal.value("lunch:" + day) });
+  } catch (error) {
+    await Journal.refresh().catch(() => {});
+    showJournalError(error);
+  } finally {
+    render();
+    app.querySelector("[data-leftover-use], [data-leftover-undo], [data-lunch-plan]")?.focus({ preventScroll: true });
+  }
+}
+
+app.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-leftover-use], [data-leftover-undo]");
+  if (button) void updateLunch(button);
+});
+app.addEventListener("change", (event) => {
+  if (event.target.matches("[data-lunch-plan]")) void updateLunch(event.target);
+});
 
 function menuDate() {
   return tab === 1 ? planningDate : date;
@@ -749,7 +809,9 @@ function menuDate() {
 
 function mealCards() {
   return meals(menuDate())
-    .map((id, index) => mealCard(id, mealLabels[index], mealSlots[index]))
+    .map((id, index) => mealCard(id,
+      index === 1 && plannedRecipe(menuDate(), "lunch", Journal.value) ? "الغداء — بديل" : mealLabels[index],
+      mealSlots[index]))
     .join("");
 }
 
@@ -1172,6 +1234,9 @@ async function startApp() {
     journalReady = true;
     entry = { ...entry, route: readRoute() };
     Journal.onChange(() => journalMessage(Journal.status()));
+    Journal.onRemoteChange(() => {
+      if (tab <= 1 && !entry.route.view) render();
+    });
     journalMessage(Journal.status());
     showEntry(entry, false);
     refreshCalendar();

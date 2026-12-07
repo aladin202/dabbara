@@ -406,6 +406,31 @@ const recipeCategories = { all: ["الكل", "grid"], ...catalog.categories };
 let recipeFilter = "all";
 let recipeQuery = "";
 
+function normalizeRecipeSearch(text) {
+  return text.toLowerCase().normalize("NFKD")
+    .replace(/\p{M}|ـ/gu, "")
+    .replace(/œ/g, "oe")
+    .replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+const recipeSearchAliases = {
+  9: "velouté de légumes et champignons",
+  26: "soupe de lentilles corail",
+};
+
+const recipeSearchIndex = new Map(R.map((recipe) => {
+  const title = normalizeRecipeSearch(recipe.name);
+  const soupAlias = /(?:^| )(?:soupe|veloute|شربة|شوربة)(?: |$)/.test(title) ? "soupe شربة شوربة" : "";
+  const ingredients = recipe.ingredients.flatMap(([id]) => {
+    const item = catalog.data.ingredients[id];
+    return [item.name, item.translation];
+  });
+  const names = normalizeRecipeSearch([title, soupAlias, recipeSearchAliases[recipe.id]].join(" "));
+  return [recipe.id, { names, text: normalizeRecipeSearch([names, ...ingredients].join(" ")) }];
+}));
+
 function filterRecipes(category) {
   recipeFilter = category;
   app.querySelectorAll(".recipe-filters button").forEach((button) => {
@@ -413,7 +438,7 @@ function filterRecipes(category) {
     button.classList.toggle("selected", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  const query = recipeQuery.trim().toLowerCase();
+  const words = normalizeRecipeSearch(recipeQuery).split(" ").filter(Boolean);
   const order = catalog.data.featured;
   const recipes = [
     ...order.map(get),
@@ -425,8 +450,12 @@ function filterRecipes(category) {
         (r) =>
           (category === "all" ||
             r.category === category) &&
-          r.name.toLowerCase().includes(query),
+          words.every((word) => recipeSearchIndex.get(r.id).text.includes(word)),
       )
+      .sort((a, b) => {
+        const score = (recipe) => words.filter((word) => recipeSearchIndex.get(recipe.id).names.includes(word)).length;
+        return score(b) - score(a);
+      })
       .map(
         (r) =>
           '<button class="gallery-card" data-open-recipe onclick="recipe(' +
@@ -461,7 +490,8 @@ function recipeGallery() {
           "</button>",
       )
       .join("") +
-    '</div><div class="recipe-grid" id="recipeGrid"></div>'
+    '</div><button type="button" id="recipeReset">Réinitialiser la recherche et le filtre</button>' +
+    '<div class="recipe-grid" id="recipeGrid"></div>'
   );
 }
 
@@ -1169,6 +1199,13 @@ function render() {
       app.querySelector("#recipeSearch").oninput = (event) => {
         recipeQuery = event.target.value;
         filterRecipes(recipeFilter);
+      };
+      app.querySelector("#recipeReset").onclick = () => {
+        recipeQuery = "";
+        const search = app.querySelector("#recipeSearch");
+        search.value = "";
+        filterRecipes("all");
+        search.focus();
       };
       filterRecipes(recipeFilter);
       break;

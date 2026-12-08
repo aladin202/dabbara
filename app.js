@@ -446,7 +446,7 @@ function recipeScreen(id) {
     id +
     ')">' +
     icon("steam") +
-    " Start Cooking</button></div>";
+    ' <span lang="ar-TN">ابدأ الطياب</span></button></div>';
   app.querySelectorAll("[data-recipe-check]").forEach((input) => {
     input.onchange = () =>
       updateCheck(recipeChecks, input.dataset.recipeCheck, input.checked);

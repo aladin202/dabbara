@@ -1028,6 +1028,49 @@ async function verifyBasket(browser, url) {
   }
 }
 
+async function verifyCookingResume(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.clock.install({ time: stamp });
+    await page.goto(url + "/#recettes/recipe/13");
+    const launch = page.getByRole("button", { name: "ابدأ الطياب" });
+    await launch.waitFor();
+    const journalBefore = await page.evaluate(() => Journal.exportData());
+    await launch.click();
+    const next = page.getByRole("button", { name: "التالي", exact: true });
+    await next.click();
+    const action = page.locator("[data-action]").first();
+    await action.check();
+    await page.getByRole("button", { name: "3 min", exact: true }).click();
+    const deadline = await page.evaluate(() => cookDeadline);
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
+    await launch.click();
+    assert.equal(await page.evaluate(() => cookingIndex), 1);
+    assert(await action.isChecked());
+    await page.clock.setSystemTime(new Date(deadline - 25_000));
+    await page.reload();
+    await page.waitForFunction(() => cookingIndex === 1 && cookDeadline > 0);
+    assert.equal(await page.evaluate(() => cookDeadline), deadline);
+    assert(await action.isChecked());
+    await page.clock.setSystemTime(new Date(deadline + 1_000));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    assert.equal(await page.locator("#timer-status").textContent(), "Temps écoulé");
+    while (await next.count()) await next.click();
+    await page.getByRole("button", { name: "تمّ", exact: true }).click();
+    await launch.waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem(cookSessionKey(13))), null);
+    assert.equal(await page.evaluate(() => Journal.exportData()), journalBefore);
+    await launch.click();
+    assert.equal(await page.evaluate(() => cookingIndex), 0);
+    assert.equal(await page.locator("#cook-clock").textContent(), "0:00");
+    console.log("Cooking resume: recipe return, reload, expiry and independent finish passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyRecipeSearch(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1789,6 +1832,7 @@ async function verifyNavigation(browser, url) {
     await verifyRecipeCatalog(browser, server.url);
     await verifyRecipePhotos(browser, server.url);
     await verifyRecipeSearch(browser, server.url);
+    await verifyCookingResume(browser, server.url);
     await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);

@@ -111,6 +111,54 @@ let cookRemaining = 0;
 let cookExpired = false;
 let cookActions = new Set();
 let recipeChecks = new Set();
+let activeCookRecipe = null;
+const cookSessionKey = (id) => "dabbara:cooking:" + id;
+
+function saveCookSession() {
+  if (activeCookRecipe === null) return;
+  try {
+    sessionStorage.setItem(cookSessionKey(activeCookRecipe), JSON.stringify({
+      step: cookingIndex, actions: [...cookActions], deadline: cookDeadline,
+      remaining: cookRemaining, expired: cookExpired,
+    }));
+  } catch (error) {
+    // The in-memory session remains usable if browser storage is unavailable.
+    console.warn("Cooking session storage unavailable", error);
+  }
+}
+
+function loadCookSession(id) {
+  if (activeCookRecipe === id) return;
+  clearInterval(cookTimer);
+  cookTimer = null;
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(cookSessionKey(id)));
+  } catch {
+    saved = null;
+  }
+  activeCookRecipe = id;
+  cookingIndex = Number.isInteger(saved?.step) && saved.step >= 0 &&
+    saved.step < get(id).steps.length ? saved.step : 0;
+  cookActions = new Set(Array.isArray(saved?.actions) ? saved.actions : []);
+  cookDeadline = Number.isFinite(saved?.deadline) ? Math.max(0, saved.deadline) : 0;
+  cookRemaining = Number.isFinite(saved?.remaining) ? Math.max(0, saved.remaining) : 0;
+  cookExpired = saved?.expired === true;
+  if (cookDeadline) cookTimer = setInterval(refreshCookTimer, 250);
+}
+
+function finishCooking() {
+  if (activeCookRecipe !== null) {
+    try {
+      sessionStorage.removeItem(cookSessionKey(activeCookRecipe));
+    } catch (error) {
+      console.warn("Cooking session storage unavailable", error);
+    }
+  }
+  activeCookRecipe = null;
+  resetCookTimer();
+  goBack();
+}
 
 function refreshCookTimer() {
   if (cookDeadline) {
@@ -120,6 +168,7 @@ function refreshCookTimer() {
       cookTimer = null;
       cookDeadline = 0;
       cookExpired = true;
+      saveCookSession();
     }
   }
   const clock = document.querySelector("#cook-clock");
@@ -138,12 +187,14 @@ function stopCookTimer() {
   clearInterval(cookTimer);
   cookTimer = null;
   cookDeadline = 0;
+  saveCookSession();
 }
 
 function resetCookTimer() {
   stopCookTimer();
   cookRemaining = 0;
   cookExpired = false;
+  saveCookSession();
   refreshCookTimer();
 }
 
@@ -152,6 +203,7 @@ function runCookTimer(seconds) {
   resetCookTimer();
   cookDeadline = Date.now() + seconds * 1000;
   cookTimer = setInterval(refreshCookTimer, 250);
+  saveCookSession();
   refreshCookTimer();
 }
 
@@ -184,9 +236,6 @@ function focusScreen() {
 }
 
 function startCooking(id) {
-  cookingIndex = 0;
-  cookActions = new Set();
-  resetCookTimer();
   navigate({ view: "cook", id }, 1);
 }
 
@@ -254,7 +303,7 @@ function cookingScreen(id) {
     ' onclick="cookingIndex--;cookingScreen(' +
     id +
     ')">السابق</button><button class="gold" onclick="' +
-    (last ? "goBack()" : "cookingIndex++;cookingScreen(" + id + ")") +
+    (last ? "finishCooking()" : "cookingIndex++;cookingScreen(" + id + ")") +
     '">' +
     (last ? "تمّ" : "التالي") +
     "</button></div></section>";
@@ -263,10 +312,13 @@ function cookingScreen(id) {
     runCookTimer(app.querySelector("#cook-minutes").valueAsNumber * 60);
   };
   app.querySelectorAll("[data-action]").forEach((input) => {
-    input.onchange = () =>
+    input.onchange = () => {
       updateCheck(cookActions, input.dataset.action, input.checked);
+      saveCookSession();
+    };
   });
   refreshCookTimer();
+  saveCookSession();
   focusScreen();
 }
 
@@ -394,7 +446,7 @@ function recipeScreen(id) {
     id +
     ')">' +
     icon("steam") +
-    " Start Cooking</button></div>";
+    ' <span lang="ar-TN">ابدأ الطياب</span></button></div>';
   app.querySelectorAll("[data-recipe-check]").forEach((input) => {
     input.onchange = () =>
       updateCheck(recipeChecks, input.dataset.recipeCheck, input.checked);
@@ -406,6 +458,31 @@ const recipeCategories = { all: ["الكل", "grid"], ...catalog.categories };
 let recipeFilter = "all";
 let recipeQuery = "";
 
+function normalizeRecipeSearch(text) {
+  return text.toLowerCase().normalize("NFKD")
+    .replace(/\p{M}|ـ/gu, "")
+    .replace(/œ/g, "oe")
+    .replace(/ى/g, "ي")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+const recipeSearchAliases = {
+  9: "velouté de légumes et champignons",
+  26: "soupe de lentilles corail",
+};
+
+const recipeSearchIndex = new Map(R.map((recipe) => {
+  const title = normalizeRecipeSearch(recipe.name);
+  const soupAlias = /(?:^| )(?:soupe|veloute|شربة|شوربة)(?: |$)/.test(title) ? "soupe شربة شوربة" : "";
+  const ingredients = recipe.ingredients.flatMap(([id]) => {
+    const item = catalog.data.ingredients[id];
+    return [item.name, item.translation];
+  });
+  const names = normalizeRecipeSearch([title, soupAlias, recipeSearchAliases[recipe.id]].join(" "));
+  return [recipe.id, { names, text: normalizeRecipeSearch([names, ...ingredients].join(" ")) }];
+}));
+
 function filterRecipes(category) {
   recipeFilter = category;
   app.querySelectorAll(".recipe-filters button").forEach((button) => {
@@ -413,7 +490,7 @@ function filterRecipes(category) {
     button.classList.toggle("selected", active);
     button.setAttribute("aria-pressed", String(active));
   });
-  const query = recipeQuery.trim().toLowerCase();
+  const words = normalizeRecipeSearch(recipeQuery).split(" ").filter(Boolean);
   const order = catalog.data.featured;
   const recipes = [
     ...order.map(get),
@@ -425,8 +502,12 @@ function filterRecipes(category) {
         (r) =>
           (category === "all" ||
             r.category === category) &&
-          r.name.toLowerCase().includes(query),
+          words.every((word) => recipeSearchIndex.get(r.id).text.includes(word)),
       )
+      .sort((a, b) => {
+        const score = (recipe) => words.filter((word) => recipeSearchIndex.get(recipe.id).names.includes(word)).length;
+        return score(b) - score(a);
+      })
       .map(
         (r) =>
           '<button class="gallery-card" data-open-recipe onclick="recipe(' +
@@ -461,7 +542,8 @@ function recipeGallery() {
           "</button>",
       )
       .join("") +
-    '</div><div class="recipe-grid" id="recipeGrid"></div>'
+    '</div><button type="button" id="recipeReset">Réinitialiser la recherche et le filtre</button>' +
+    '<div class="recipe-grid" id="recipeGrid"></div>'
   );
 }
 
@@ -633,8 +715,6 @@ function saveNavigationContext() {
     query: recipeQuery,
     filter: recipeFilter,
     checks: recipeChecks,
-    actions: cookActions,
-    step: cookingIndex,
   });
 }
 
@@ -651,8 +731,7 @@ function showEntry(next, focus = true) {
   recipeFilter = context?.filter ?? recipeFilter;
   recipeChecks = context?.checks ?? new Set();
   if (route.view === "cook") {
-    cookActions = context?.actions ?? new Set();
-    cookingIndex = context?.step ?? 0;
+    loadCookSession(route.id);
     cookingScreen(route.id);
   } else if (route.view === "recipe") {
     recipeScreen(route.id);
@@ -1169,6 +1248,13 @@ function render() {
       app.querySelector("#recipeSearch").oninput = (event) => {
         recipeQuery = event.target.value;
         filterRecipes(recipeFilter);
+      };
+      app.querySelector("#recipeReset").onclick = () => {
+        recipeQuery = "";
+        const search = app.querySelector("#recipeSearch");
+        search.value = "";
+        filterRecipes("all");
+        search.focus();
       };
       filterRecipes(recipeFilter);
       break;

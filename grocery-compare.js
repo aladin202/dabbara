@@ -1,25 +1,67 @@
 /* Pure comparison helpers; no network or credentials. */
-(function(root){
-function packSize(s){
- const t=String(s??'').toLowerCase().replace(/,/g,'.').trim();
- const m=t.match(/^(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l|pièces?|œufs|oeufs)\b/u);
- if(!m)return null;
- const n=Number(m[1]||1)*Number(m[2]),u=m[3];
- return {quantity:n*({kg:1000,l:1000,cl:10}[u]||1),unit:['kg','g'].includes(u)?'g':['ml','cl','l'].includes(u)?'ml':'pièce'};
-}
-function normalize(p,retailer){
- const pack=packSize(p.pack_size),price=Number(p.price);
- if(!pack||p.price==null||!Number.isFinite(price)||price<=0)return null;
- return {retailer,id:String(p.id??p.product_id??''),title:String(p.title??p.name??''),price,...pack,available:p.available===true||p.availability==='InStock',url:p.url??null};
-}
-function quote(p,quantity,unit){
- if(!p||!p.available||p.unit!==unit||!Number.isFinite(quantity)||quantity<=0)return null;
- const packs=Math.ceil(quantity/p.quantity);
- return {...p,packs,total:Math.round(packs*p.price*100)/100,remainder:packs*p.quantity-quantity};
-}
-function compare(products,quantity,unit,approvedIds){
- const approved=new Set(approvedIds||[]);
- return products.filter(p=>p&&approved.has(p.retailer+':'+p.id)).map(p=>quote(p,quantity,unit)).filter(Boolean).sort((a,b)=>a.total-b.total||a.remainder-b.remainder);
-}
-root.GroceryCompare={packSize,normalize,quote,compare};
+(function (root) {
+  function decimalParts(value) {
+    const [mantissa, exponent = "0"] = String(value).split("e");
+    const [integer, fraction = ""] = mantissa.split(".");
+    return { coefficient: BigInt(integer + fraction), scale: Number(exponent) - fraction.length };
+  }
+
+  function packSize(value) {
+    const text = String(value ?? "").toLowerCase().replace(/,/g, ".").trim();
+    const match = text.match(/^(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l|pièces?|œufs|oeufs)$/u);
+    if (!match) return null;
+    const count = Number(match[1] ?? 1);
+    const amount = Number(match[2]);
+    const unit = match[3];
+    const mass = unit === "kg" || unit === "g";
+    const volume = ["ml", "cl", "l"].includes(unit);
+    if (!Number.isSafeInteger(count) || count <= 0 || !Number.isFinite(amount) || amount <= 0)
+      return null;
+    if (!mass && !volume && !Number.isSafeInteger(amount)) return null;
+    const { coefficient, scale } = decimalParts(match[2]);
+    const conversion = { kg: 3, l: 3, cl: 1 }[unit] ?? 0;
+    const quantity = Number(coefficient * BigInt(count) + "e" + (scale + conversion));
+    if (!Number.isFinite(quantity) || quantity <= 0 ||
+        (!mass && !volume && !Number.isSafeInteger(quantity))) return null;
+    return { quantity, unit: mass ? "g" : volume ? "ml" : "pièce" };
+  }
+
+  function normalize(product, retailer) {
+    const pack = packSize(product.pack_size);
+    const price = Number(product.price);
+    if (!pack || product.price == null || !Number.isFinite(price) || price <= 0) return null;
+    return {
+      retailer, id: String(product.id ?? product.product_id ?? ""),
+      title: String(product.title ?? product.name ?? ""), price, ...pack,
+      available: product.available === true || product.availability === "InStock",
+      url: product.url ?? null,
+    };
+  }
+
+  function quote(product, quantity, unit) {
+    if (!product?.available || product.unit !== unit || !Number.isFinite(quantity) || quantity <= 0 ||
+        !Number.isFinite(product.quantity) || product.quantity <= 0 ||
+        !Number.isFinite(product.price) || product.price <= 0) return null;
+    const need = decimalParts(quantity);
+    const pack = decimalParts(product.quantity);
+    const scale = Math.min(need.scale, pack.scale);
+    const required = need.coefficient * 10n ** BigInt(need.scale - scale);
+    const size = pack.coefficient * 10n ** BigInt(pack.scale - scale);
+    const packCount = (required + size - 1n) / size;
+    const packs = Number(packCount);
+    const totalCents = Math.round(packs * product.price * 100);
+    if (!Number.isSafeInteger(packs) || !Number.isSafeInteger(totalCents)) return null;
+    const remainder = Number((packCount * size - required) + "e" + scale);
+    return { ...product, packs, total: totalCents / 100, remainder };
+  }
+
+  function compare(products, quantity, unit, approvedIds) {
+    const approved = new Set(approvedIds ?? []);
+    return products.filter((product) => product && approved.has(product.retailer + ":" + product.id))
+      .map((product) => quote(product, quantity, unit))
+      .filter(Boolean)
+      .sort((a, b) => a.total - b.total || a.remainder - b.remainder);
+  }
+
+  root.GroceryCompare = { packSize, normalize, quote, compare };
 })(globalThis);

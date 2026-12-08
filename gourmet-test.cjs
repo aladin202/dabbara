@@ -152,6 +152,23 @@ async function snapshots(browser, url, width, isBaseline) {
 async function verifyUpdate(browser, server, version, previous) {
   const context = await makeContext(browser, 390);
   let page = await context.newPage();
+  let stage = "initialisation";
+  let shellHitsBefore = null;
+  let beforeUpdate = null;
+  const readWorkerState = () => page.evaluate(async () => {
+    const workers = navigator.serviceWorker;
+    const registration = await workers?.getRegistration();
+    return {
+      url: location.href,
+      origin: location.origin,
+      controller: workers?.controller?.state ?? null,
+      active: registration?.active?.state ?? null,
+      waiting: registration?.waiting?.state ?? null,
+      installing: registration?.installing?.state ?? null,
+      caches: await caches.keys(),
+    };
+  }).catch((error) => ({ unavailable: error.message }));
+
   try {
     let oldCache = "dabbara-v" + version;
     if (version === "7") {
@@ -211,9 +228,11 @@ async function verifyUpdate(browser, server, version, previous) {
       return { ...localStorage };
     });
     const readData = () => page.evaluate(() => ({ ...localStorage }));
-    const updateWorker = () =>
-      page.evaluate(async () => {
+    const updateWorker = async () => {
+      beforeUpdate = await readWorkerState();
+      return page.evaluate(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
+        if (!registration) throw new Error("Inscription du service worker introuvable");
         return new Promise((resolve, reject) => {
           const found = () => {
             const candidate = registration.installing ?? registration.waiting;
@@ -233,12 +252,15 @@ async function verifyUpdate(browser, server, version, previous) {
           });
         });
       });
+    };
 
     server.setRoot(__dirname);
     // Each blocked deployment must leave the old controller/cache intact.
     for (const fault of [404, 503, "disconnect", 200]) {
+      stage = "rejet du shell " + fault;
       server.faults.set("/app.js", fault);
       const hitsBefore = server.faultHits.get("/app.js") ?? 0;
+      shellHitsBefore = hitsBefore;
       let state;
       try {
         state = await updateWorker();
@@ -254,6 +276,8 @@ async function verifyUpdate(browser, server, version, previous) {
       assert.deepEqual(await page.evaluate(() => caches.keys()), [oldCache]);
       assert.deepEqual(await readData(), expected);
     }
+    shellHitsBefore = null;
+    stage = "réouverture hors ligne avant mise à jour";
     await context.setOffline(true);
     await page.reload();
     assert.equal(await page.locator('input[type="date"]').count(), 1);
@@ -261,6 +285,7 @@ async function verifyUpdate(browser, server, version, previous) {
     await context.setOffline(false);
     server.faults.clear();
 
+    stage = "installation du shell valide";
     assert.equal(await updateWorker(), "installed");
     assert(
       await page.evaluate(async () =>
@@ -273,9 +298,11 @@ async function verifyUpdate(browser, server, version, previous) {
     expected["stock:chicken"] = "478.5";
     assert.deepEqual(await readData(), expected);
     await page.close(); // Let the previous controller release its last client.
+    stage = "activation dans un nouvel onglet";
     page = await context.newPage();
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
+    stage = "contrôle du cache après activation";
     await page.waitForFunction(async (cache) => {
       const keys = await caches.keys();
       return (
@@ -285,6 +312,7 @@ async function verifyUpdate(browser, server, version, previous) {
     }, oldCache);
     assert.deepEqual(await readData(), expected);
 
+    stage = "contrôle du shell après activation";
     server.faults.set("/app.js", 503);
     server.faults.set("/release-check", 404);
     assert.equal(
@@ -310,6 +338,7 @@ async function verifyUpdate(browser, server, version, previous) {
     );
     assert.equal(unknownAsset, 404);
 
+    stage = "réouverture hors ligne après activation";
     await page.close();
     await context.setOffline(true);
     page = await context.newPage();
@@ -372,6 +401,15 @@ async function verifyUpdate(browser, server, version, previous) {
         Object.keys(expected).length +
         " keys), cache fallback and offline reopen passed",
     );
+  } catch (error) {
+    const browserState = await readWorkerState();
+    const diagnostics = {
+      version, stage, beforeUpdate, browserState,
+      ...(shellHitsBefore === null ? {} : {
+        faultyShellRequests: (server.faultHits.get("/app.js") ?? 0) - shellHitsBefore,
+      }),
+    };
+    throw new Error("Échec du test de migration " + JSON.stringify(diagnostics), { cause: error });
   } finally {
     server.faults.clear();
     server.setRoot(__dirname);
@@ -732,6 +770,90 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyComparatorFixtures(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.locator(".meal").first().waitFor();
+    const results = await page.evaluate(() => {
+      const { packSize, normalize, quote, compare } = GroceryCompare;
+      const product = normalize({ id: "a", title: "Fixture", pack_size: "3,3 g", price: 2, available: true }, "fixture");
+      const sizes = ["0 g", "2 × 1,5 pièces", "2 × 0,5 pièces", "300 g / 180 g égoutté", "2 x 3 x 100 g"];
+      const exact = quote(product, 9.9, "g");
+      const above = quote(product, 9.9001, "g");
+      return {
+        rejected: sizes.map(packSize), converted: packSize("2 × 250 ml"),
+        exact: [exact.packs, exact.total, exact.remainder],
+        above: [above.packs, above.total, above.remainder],
+        withoutApproval: compare([product], 9.9, "g", []).length,
+        withApproval: compare([product], 9.9, "g", ["fixture:a"]).length,
+      };
+    });
+    assert.deepEqual(results, {
+      rejected: [null, null, null, null, null], converted: { quantity: 500, unit: "ml" },
+      exact: [3, 6, 0], above: [4, 8, 3.2999], withoutApproval: 0, withApproval: 1,
+    });
+    console.log("Comparator fixtures: discrete quantities, exact decimal packs and approval passed");
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyMonthlyBudget(browser, url) {
+  const context = await makeContext(browser, 360);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#budget?semaine=2026-12-26");
+    const month = page.locator("#budget-month");
+    await month.waitFor();
+    await page.evaluate(async () => {
+      const receipt = (day, id, totalCents) => Journal.commit("purchase", day, {
+        lines: [{ ingredient: "egg", quantity: 2, totalCents }],
+      }, id);
+      await receipt("2026-12-31", "dec-receipt", 1500);
+      await receipt("2027-01-01", "jan-receipt", 2300);
+      await receipt("2027-01-01", "unknown-receipt", null);
+      await Journal.commit("preference", "2026-12-26", { name: "spent:2026-12-26", value: "80" });
+      await Journal.commit("purchaseCorrection", "2026-12-31", {
+        receiptId: "dec-receipt", expectedRevision: "dec-receipt", reason: "Correction",
+        lines: [{ ingredient: "egg", quantity: 2, totalCents: 1700 }],
+      });
+    });
+    await page.reload();
+    const report = page.locator("#budget-month-result");
+    assert.match(await report.innerText(), /17\.00 €/);
+    assert.match(await report.innerText(), /80\.00 €/);
+    assert.doesNotMatch(await report.innerText(), /23\.00 €/);
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /23\.00 €/);
+    assert.match(await report.innerText(), /80\.00 €/);
+    assert.match(await report.innerText(), /prix des reçus sont inconnus/);
+    assert.doesNotMatch(await report.innerText(), /17\.00 €/);
+    await page.evaluate(() => Journal.commit("purchaseCorrection", "2027-01-01", {
+      receiptId: "jan-receipt", expectedRevision: "jan-receipt", reason: "Annulation", lines: [],
+    }));
+    await page.reload();
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /Aucun montant connu/);
+    assert.match(await report.innerText(), /total réel du mois est indéterminé/);
+    assert.doesNotMatch(await report.locator("strong").innerText(), /0[.,]00/);
+    await page.evaluate(() => Journal.commit("purchase", "2027-01-01", {
+      lines: [{ ingredient: "egg", quantity: 1, totalCents: 0 }],
+    }, "free-receipt"));
+    await page.reload();
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /Sous-total des montants connus/);
+    assert.equal(await report.locator("strong").innerText(), "0.00 €");
+    await capture(page, "after", 360, "14-monthly-budget");
+    console.log("Monthly budget: local purchase dates, crossing weeks, cancellations and unknown prices passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyWeeklyBudget(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1023,6 +1145,82 @@ async function verifyBasket(browser, url) {
     assert.equal(await first.evaluate((item) => stock(item), partialItem), prior.before + prior.missing / 2);
     assert(await first.locator('[data-basket-add="' + partialItem + '"]').isVisible());
     console.log("Basket: checkboxes, known packs, unknown/free prices, date, partial purchase and same-draft two-tab checkout passed");
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyCookingResume(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.clock.install({ time: stamp });
+    await page.goto(url + "/#recettes/recipe/13");
+    const launch = page.getByRole("button", { name: "ابدأ الطياب" });
+    await launch.waitFor();
+    const journalBefore = await page.evaluate(() => Journal.exportData());
+    await launch.click();
+    const next = page.getByRole("button", { name: "التالي", exact: true });
+    await next.click();
+    const action = page.locator("[data-action]").first();
+    await action.check();
+    await page.getByRole("button", { name: "3 min", exact: true }).click();
+    const deadline = await page.evaluate(() => cookDeadline);
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
+    await launch.click();
+    assert.equal(await page.evaluate(() => cookingIndex), 1);
+    assert(await action.isChecked());
+    await page.clock.setSystemTime(new Date(deadline - 25_000));
+    await page.reload();
+    await page.waitForFunction(() => cookingIndex === 1 && cookDeadline > 0);
+    assert.equal(await page.evaluate(() => cookDeadline), deadline);
+    assert(await action.isChecked());
+    await page.clock.setSystemTime(new Date(deadline + 1_000));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    assert.equal(await page.locator("#timer-status").textContent(), "Temps écoulé");
+    while (await next.count()) await next.click();
+    await page.getByRole("button", { name: "تمّ", exact: true }).click();
+    await launch.waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem(cookSessionKey(13))), null);
+    assert.equal(await page.evaluate(() => Journal.exportData()), journalBefore);
+    await launch.click();
+    assert.equal(await page.evaluate(() => cookingIndex), 0);
+    assert.equal(await page.locator("#cook-clock").textContent(), "0:00");
+    console.log("Cooking resume: recipe return, reload, expiry and independent finish passed");
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyRecipeSearch(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#recettes");
+    const search = page.locator("#recipeSearch");
+    const cards = page.locator(".gallery-card");
+    await cards.first().waitFor();
+    const ids = () => cards.evaluateAll((items) => items.map((item) =>
+      Number(item.getAttribute("onclick").match(/recipe\((\d+)\)/)[1])));
+    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["SOUPE LENTILLES", 26]]) {
+      await search.fill(query);
+      assert.equal((await ids())[0], id, query);
+    }
+    await search.fill("champignons");
+    const ranked = await ids();
+    assert(ranked.length > 1);
+    assert(await page.evaluate((id) => recipeSearchIndex.get(id).names.includes("champignons"), ranked[0]));
+    const category = await page.evaluate(() => get(9).category);
+    await page.locator('[data-cat="' + category + '"]').click();
+    await search.fill("soupe champ");
+    assert.deepEqual(await ids(), [9]);
+    await page.locator("#recipeReset").click();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await page.locator('[data-cat="all"]').getAttribute("aria-pressed"), "true");
+    assert.equal(await cards.count(), 37);
+    console.log("Recipe search: bilingual soup aliases, ranking, category and reset passed");
   } finally {
     await context.close();
   }
@@ -1746,6 +1944,8 @@ async function verifyNavigation(browser, url) {
       );
     }
     await verifyWeeklyBudget(browser, server.url);
+    await verifyMonthlyBudget(browser, server.url);
+    await verifyComparatorFixtures(browser, server.url);
     await verifyStaleBudget(browser, server.url);
     await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);
@@ -1755,6 +1955,8 @@ async function verifyNavigation(browser, url) {
     await verifyAuditedQuantities(browser, server.url);
     await verifyRecipeCatalog(browser, server.url);
     await verifyRecipePhotos(browser, server.url);
+    await verifyRecipeSearch(browser, server.url);
+    await verifyCookingResume(browser, server.url);
     await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);

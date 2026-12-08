@@ -732,6 +732,59 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyMonthlyBudget(browser, url) {
+  const context = await makeContext(browser, 360);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#budget?semaine=2026-12-26");
+    const month = page.locator("#budget-month");
+    await month.waitFor();
+    await page.evaluate(async () => {
+      const receipt = (day, id, totalCents) => Journal.commit("purchase", day, {
+        lines: [{ ingredient: "egg", quantity: 2, totalCents }],
+      }, id);
+      await receipt("2026-12-31", "dec-receipt", 1500);
+      await receipt("2027-01-01", "jan-receipt", 2300);
+      await receipt("2027-01-01", "unknown-receipt", null);
+      await Journal.commit("preference", "2026-12-26", { name: "spent:2026-12-26", value: "80" });
+      await Journal.commit("purchaseCorrection", "2026-12-31", {
+        receiptId: "dec-receipt", expectedRevision: "dec-receipt", reason: "Correction",
+        lines: [{ ingredient: "egg", quantity: 2, totalCents: 1700 }],
+      });
+    });
+    await page.reload();
+    const report = page.locator("#budget-month-result");
+    assert.match(await report.innerText(), /17\.00 €/);
+    assert.match(await report.innerText(), /80\.00 €/);
+    assert.doesNotMatch(await report.innerText(), /23\.00 €/);
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /23\.00 €/);
+    assert.match(await report.innerText(), /80\.00 €/);
+    assert.match(await report.innerText(), /prix des reçus sont inconnus/);
+    assert.doesNotMatch(await report.innerText(), /17\.00 €/);
+    await page.evaluate(() => Journal.commit("purchaseCorrection", "2027-01-01", {
+      receiptId: "jan-receipt", expectedRevision: "jan-receipt", reason: "Annulation", lines: [],
+    }));
+    await page.reload();
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /Aucun montant connu/);
+    assert.match(await report.innerText(), /total réel du mois est indéterminé/);
+    assert.doesNotMatch(await report.locator("strong").innerText(), /0[.,]00/);
+    await page.evaluate(() => Journal.commit("purchase", "2027-01-01", {
+      lines: [{ ingredient: "egg", quantity: 1, totalCents: 0 }],
+    }, "free-receipt"));
+    await page.reload();
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /Sous-total des montants connus/);
+    assert.equal(await report.locator("strong").innerText(), "0.00 €");
+    await capture(page, "after", 360, "14-monthly-budget");
+    console.log("Monthly budget: local purchase dates, crossing weeks, cancellations and unknown prices passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyWeeklyBudget(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -1822,6 +1875,7 @@ async function verifyNavigation(browser, url) {
       );
     }
     await verifyWeeklyBudget(browser, server.url);
+    await verifyMonthlyBudget(browser, server.url);
     await verifyStaleBudget(browser, server.url);
     await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);

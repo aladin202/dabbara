@@ -26,13 +26,24 @@
     return { quantity, unit: mass ? "g" : volume ? "ml" : "pièce" };
   }
 
+  function retailPriceCents(value) {
+    if (typeof value !== "number" && typeof value !== "string") return null;
+    const match = String(value).trim().match(/^(\d+)(?:[.,](\d{1,2}))?$/);
+    if (!match) return null;
+    const cents = Number(match[1] + (match[2] ?? "").padEnd(2, "0"));
+    return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
+  }
+
   function normalize(product, retailer) {
     const pack = packSize(product.pack_size);
-    const price = Number(product.price);
-    if (!pack || product.price == null || !Number.isFinite(price) || price <= 0) return null;
+    const rawId = product.id ?? product.product_id;
+    const id = typeof rawId === "string" ? rawId.trim()
+      : Number.isSafeInteger(rawId) && rawId >= 0 ? String(rawId) : "";
+    const cents = retailPriceCents(product.price);
+    if (!pack || !id || cents === null) return null;
     return {
-      retailer, id: String(product.id ?? product.product_id ?? ""),
-      title: String(product.title ?? product.name ?? ""), price, ...pack,
+      retailer, id,
+      title: String(product.title ?? product.name ?? ""), price: cents / 100, ...pack,
       available: product.available === true || product.availability === "InStock",
       url: product.url ?? null,
     };
@@ -40,8 +51,9 @@
 
   function quote(product, quantity, unit) {
     if (!product?.available || product.unit !== unit || !Number.isFinite(quantity) || quantity <= 0 ||
-        !Number.isFinite(product.quantity) || product.quantity <= 0 ||
-        !Number.isFinite(product.price) || product.price <= 0) return null;
+        !Number.isFinite(product.quantity) || product.quantity <= 0) return null;
+    const cents = retailPriceCents(product.price);
+    if (cents === null) return null;
     const need = decimalParts(quantity);
     const pack = decimalParts(product.quantity);
     const scale = Math.min(need.scale, pack.scale);
@@ -49,7 +61,7 @@
     const size = pack.coefficient * 10n ** BigInt(pack.scale - scale);
     const packCount = (required + size - 1n) / size;
     const packs = Number(packCount);
-    const totalCents = Math.round(packs * product.price * 100);
+    const totalCents = packs * cents;
     if (!Number.isSafeInteger(packs) || !Number.isSafeInteger(totalCents)) return null;
     const remainder = Number((packCount * size - required) + "e" + scale);
     return { ...product, packs, total: totalCents / 100, remainder };

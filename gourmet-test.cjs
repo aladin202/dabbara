@@ -732,6 +732,37 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyComparatorFixtures(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.locator(".meal").first().waitFor();
+    const results = await page.evaluate(() => {
+      const { packSize, normalize, quote, compare } = GroceryCompare;
+      const product = normalize({ id: "a", title: "Fixture", pack_size: "3,3 g", price: 2, available: true }, "fixture");
+      const sizes = ["0 g", "2 × 1,5 pièces", "2 × 0,5 pièces", "300 g / 180 g égoutté", "2 x 3 x 100 g"];
+      const exact = quote(product, 9.9, "g");
+      const above = quote(product, 9.9001, "g");
+      return {
+        rejected: sizes.map(packSize), converted: packSize("2 × 250 ml"),
+        exact: [exact.packs, exact.total, exact.remainder],
+        above: [above.packs, above.total, above.remainder],
+        withoutApproval: compare([product], 9.9, "g", []).length,
+        withApproval: compare([product], 9.9, "g", ["fixture:a"]).length,
+      };
+    });
+    assert.deepEqual(results, {
+      rejected: [null, null, null, null, null], converted: { quantity: 500, unit: "ml" },
+      exact: [3, 6, 0], above: [4, 8, 3.2999], withoutApproval: 0, withApproval: 1,
+    });
+    console.log("Comparator fixtures: discrete quantities, exact decimal packs and approval passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyMonthlyBudget(browser, url) {
   const context = await makeContext(browser, 360);
   try {
@@ -1876,6 +1907,7 @@ async function verifyNavigation(browser, url) {
     }
     await verifyWeeklyBudget(browser, server.url);
     await verifyMonthlyBudget(browser, server.url);
+    await verifyComparatorFixtures(browser, server.url);
     await verifyStaleBudget(browser, server.url);
     await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);

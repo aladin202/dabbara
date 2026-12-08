@@ -1234,6 +1234,10 @@ async function verifyRecipePhotos(browser, url) {
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
     const checks = [
+      [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],
+      [6, 17, "oil"], [7, 7, "oil"], [10, 10, "oil"],
+      [15, 2, "frozen-veg"], [15, 3, "eggs"], [15, 4, "garlic"], [15, 5, "oil"],
+      [16, 5, null], [17, 9, null],
       [4, 3, "tomato-paste"], [5, 11, "tomato-paste"], [10, 9, "tomato-paste"],
       [12, 2, "canned-tomato"], [12, 3, "tomato-paste"],
       [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],
@@ -1255,6 +1259,20 @@ async function verifyRecipePhotos(browser, url) {
       }));
     }
     assert.equal(await page.evaluate(() => ingredientPhoto(12, 3, "25 g de concentré de tomate")), "tomato-paste");
+    await page.goto(url + "/#recettes/recipe/15");
+    const tiles = page.locator(".recipe-check.ingredient");
+    await tiles.nth(2).waitFor();
+    assert.equal(await tiles.count(), 8);
+    assert.match(await tiles.nth(2).innerText(), /petits pois، سفنارية، ذرة\)/);
+    const eggs = tiles.nth(3).locator("input");
+    const garlic = tiles.nth(4).locator("input");
+    await eggs.check();
+    await page.locator(".cook-launch").click();
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
+    await tiles.nth(3).locator("input:checked").waitFor();
+    assert(await eggs.isChecked());
+    assert(!(await garlic.isChecked()));
+
     console.log("Recipe photos: exact assets, ambiguous fallback and stable tile identity offline passed");
   } finally {
     await context.close();

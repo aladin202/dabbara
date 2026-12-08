@@ -819,18 +819,32 @@ async function verifyComparatorFixtures(browser, url) {
           { id: "a", price: [1] }, { id: "a", price: "1.001" },
         ].map((offer) => normalize({ pack_size: "250 g", ...offer }, "fixture")),
         decimalPrice: quote(normalize({ id: " b ", pack_size: "250 g", price: "0,29", available: true },
-          "fixture"), 750, "g").total,
-        exact: [exact.packs, exact.total, exact.remainder],
-        above: [above.packs, above.total, above.remainder],
+          "fixture"), 750, "g").totalCents,
+        exact: [exact.packs, exact.totalCents, exact.remainder],
+        above: [above.packs, above.totalCents, above.remainder],
         withoutApproval: compare([product], 9.9, "g", []).length,
         withApproval: compare([product], 9.9, "g", ["fixture:a"]).length,
       };
     });
     assert.deepEqual(results, {
       rejected: [null, null, null, null, null], converted: { quantity: 500, unit: "ml" },
-      invalidOffers: [null, null, null, null, null], decimalPrice: 0.87,
-      exact: [3, 6, 0], above: [4, 8, 3.2999], withoutApproval: 0, withApproval: 1,
+      invalidOffers: [null, null, null, null, null], decimalPrice: 87,
+      exact: [3, 600, 0], above: [4, 800, 3.2999], withoutApproval: 0, withApproval: 1,
     });
+    await go(page, "Courses");
+    await page.getByRole("button", { name: "Prix", exact: true }).click();
+    await page.locator("#ingredient").selectOption("chicken");
+    await page.evaluate(() => {
+      GroceryAPI.search = async () => ({ data: { products: [
+        null, false, [], { id: "fixture-max", title: "Offre valide", pack_size: "100 kg",
+          price: "90071992547409.82", available: true },
+      ] } });
+    });
+    await page.getByRole("button", { name: "Actualiser les prix" }).click();
+    const offer = page.locator("#priceResults p");
+    await offer.waitFor();
+    assert.equal(await offer.count(), 1);
+    assert.match(await offer.innerText(), /Offre valide.*90071992547409\.82 €/);
     console.log("Comparator fixtures: discrete quantities, exact decimal packs and approval passed");
   } finally {
     await context.close();

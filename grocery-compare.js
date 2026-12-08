@@ -35,6 +35,7 @@
   }
 
   function normalize(product, retailer) {
+    if (!product || typeof product !== "object" || Array.isArray(product)) return null;
     const pack = packSize(product.pack_size);
     const rawId = product.id ?? product.product_id;
     const id = typeof rawId === "string" ? rawId.trim()
@@ -43,7 +44,7 @@
     if (!pack || !id || cents === null) return null;
     return {
       retailer, id,
-      title: String(product.title ?? product.name ?? ""), price: cents / 100, ...pack,
+      title: String(product.title ?? product.name ?? ""), priceCents: cents, ...pack,
       available: product.available === true || product.availability === "InStock",
       url: product.url ?? null,
     };
@@ -52,8 +53,7 @@
   function quote(product, quantity, unit) {
     if (!product?.available || product.unit !== unit || !Number.isFinite(quantity) || quantity <= 0 ||
         !Number.isFinite(product.quantity) || product.quantity <= 0) return null;
-    const cents = retailPriceCents(product.price);
-    if (cents === null) return null;
+    if (!Number.isSafeInteger(product.priceCents) || product.priceCents <= 0) return null;
     const need = decimalParts(quantity);
     const pack = decimalParts(product.quantity);
     const scale = Math.min(need.scale, pack.scale);
@@ -61,10 +61,10 @@
     const size = pack.coefficient * 10n ** BigInt(pack.scale - scale);
     const packCount = (required + size - 1n) / size;
     const packs = Number(packCount);
-    const totalCents = packs * cents;
+    const totalCents = packs * product.priceCents;
     if (!Number.isSafeInteger(packs) || !Number.isSafeInteger(totalCents)) return null;
     const remainder = Number((packCount * size - required) + "e" + scale);
-    return { ...product, packs, total: totalCents / 100, remainder };
+    return { ...product, packs, totalCents, remainder };
   }
 
   function compare(products, quantity, unit, approvedIds) {
@@ -72,8 +72,13 @@
     return products.filter((product) => product && approved.has(product.retailer + ":" + product.id))
       .map((product) => quote(product, quantity, unit))
       .filter(Boolean)
-      .sort((a, b) => a.total - b.total || a.remainder - b.remainder);
+      .sort((a, b) => a.totalCents - b.totalCents || a.remainder - b.remainder);
   }
 
-  root.GroceryCompare = { packSize, normalize, quote, compare };
+  function formatCents(cents) {
+    const digits = String(cents).padStart(3, "0");
+    return digits.slice(0, -2) + "." + digits.slice(-2);
+  }
+
+  root.GroceryCompare = { packSize, normalize, quote, compare, formatCents };
 })(globalThis);

@@ -1438,7 +1438,7 @@ function pricesPanel() {
           " — " +
           q.packs +
           " paquet(s) : " +
-          q.total.toFixed(2) +
+          GroceryCompare.formatCents(q.totalCents) +
           " € — vérifier le produit et le halal";
         out.append(row);
       }

@@ -1022,6 +1022,16 @@ async function verifyStaleBudget(browser, url) {
 }
 
 async function verifyJournalUpdate(browser, server, previous) {
+  const releasePattern = /const RELEASE = "([^"]+)"/;
+  const [oldWorkerSource, newWorkerSource] = await Promise.all(
+    [previous, __dirname].map((root) => fs.readFile(path.join(root, "sw.js"), "utf8")),
+  );
+  const previousRelease = oldWorkerSource.match(releasePattern)?.[1];
+  const candidateRelease = newWorkerSource.match(releasePattern)?.[1];
+  assert(previousRelease && candidateRelease, "Les deux versions doivent fournir une empreinte PWA.");
+  assert.notEqual(previousRelease, candidateRelease,
+    "JOURNAL_BASELINE doit pointer vers une version avec journal et une empreinte PWA différente du candidat.");
+  const oldCache = "dabbara-v7-" + previousRelease;
   const context = await makeContext(browser, 390);
   try {
     server.setRoot(previous);
@@ -1031,8 +1041,6 @@ async function verifyJournalUpdate(browser, server, previous) {
     await page.locator(".meal").first().waitFor();
     await page.reload();
     await page.locator(".meal").first().waitFor();
-    const oldWorkerSource = await fs.readFile(path.join(previous, "sw.js"), "utf8");
-    const oldCache = "dabbara-v7-" + oldWorkerSource.match(/const RELEASE = "([^"]+)"/)[1];
     const archive = await page.evaluate(async () => {
       await Journal.commit("purchase", "2026-12-06", {
         lines: [{ ingredient: "egg", quantity: 12, totalCents: 199 }],

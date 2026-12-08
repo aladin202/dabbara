@@ -8,7 +8,7 @@
   "./backup.js": "sha256-AH7ztRwjv2PIUCWQRn103wLZe67V47DWpgFWNiHkTLY=",
   "./journal.js": "sha256-OIj7WAIMUIKAzxZc9iCr5WFBWW1AQ3cWWHKiYJacRhA=",
   "./basket.js": "sha256-+aaFc+TZs8AV7q76N7pz3+FulMpRMh8keYlePZQyvcU=",
-  "./budget.js": "sha256-RPpLKoDGJtNSpMxrnDJKMtT562pKLRtQYJfUVy+6ce0=",
+  "./budget.js": "sha256-Cg/WhSfKJ7zxQprxllhzudZRNndqcYJD2YjeTdVJ9uo=",
   "./device-status.js": "sha256-dIQHamk3Vc6Fl5cs4vjau3CJeG4xpJ8NlMU7+FLECB8=",
   "./recipe-data.js": "sha256-5t82i7MJmwT0NbZMXDGsrT7WZrLsd4SfQ6r8FhBWoZQ=",
   "./recipe-catalog.js": "sha256-6uRSAYIEIK5uJg8A6n6/Orj0ALxgAvAMFS95g8d4b2M=",

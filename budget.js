@@ -107,9 +107,26 @@ const Budget = (() => {
       '<button>' + action + '</button></form></details>';
   }
 
+  let selectedMonth = null;
+
+  function monthlySummary(month) {
+    const report = Journal.monthlyBudget(month);
+    const partial = report.incomplete || report.unallocated.length > 0;
+    return '<p>Dépenses sur reçus datés : <strong>' + money(report.knownCents) + '</strong></p>' +
+      (report.receipts ? "" : "<p>Aucun reçu daté pour ce mois.</p>") +
+      (partial ? "<p>Le total réel du mois est indéterminé.</p>" : "") +
+      (report.incomplete ? "<p>Certains prix des reçus sont inconnus.</p>" : "") +
+      (report.unallocated.length ? "<h3>Montants historiques sans date d’achat</h3>" +
+        "<p>Ces montants ne sont attribués à aucun mois. Une semaine à cheval peut apparaître dans deux bilans.</p><ul>" +
+        report.unallocated.map(({ week, amountCents, reconciled }) =>
+          "<li>Semaine du " + dateLabel(parseDate(week)) + " : " + money(amountCents) +
+          (reconciled ? " (résiduel rapproché)" : "") + "</li>").join("") + "</ul>" : "");
+  }
+
   function markup(w) {
     const budget = figures(w);
     const receipts = Journal.history(key(w));
+    const month = selectedMonth ?? key(w).slice(0, 7);
     return '<p id="budget-status" role="status"></p>' +
       '<article class="budget-fields"><form id="budget-target">' +
       '<label>Budget cible (€)' + field("amount", budget.target, true) + '</label>' +
@@ -120,7 +137,11 @@ const Budget = (() => {
       (budget.reconciliation ? "" : '<form id="budget-manual"><label>Dépenses réelles (€)' +
         field("amount", budget.manualCents) + '</label><small>Saisie manuelle de cette semaine.</small>' +
         '<button>Enregistrer la saisie manuelle</button></form>') + '</article>' +
-      forecast(w) + '<section class="budget-history"><h2>Historique des achats</h2>' +
+      forecast(w) +
+      '<section class="budget-history"><h2>Bilan mensuel</h2>' +
+      '<label>Mois du bilan <input id="budget-month" type="month" value="' + month + '"></label>' +
+      '<div id="budget-month-result" aria-live="polite">' + monthlySummary(month) + '</div></section>' +
+      '<section class="budget-history"><h2>Historique des achats</h2>' +
       (receipts.length ? receipts.map(receiptMarkup).join("") : '<p>Aucun reçu cette semaine.</p>') +
       reconciliationMarkup(budget, receipts) + '</section>';
   }
@@ -130,6 +151,15 @@ const Budget = (() => {
     const budget = Journal.budget(day);
     const receipts = Journal.history(day);
     const status = app.querySelector("#budget-status");
+    app.querySelector("#budget-month").onchange = (event) => {
+      const month = event.target.value;
+      if (!parseDate(month + "-01")) {
+        event.target.value = selectedMonth ?? day.slice(0, 7);
+        return;
+      }
+      selectedMonth = month;
+      app.querySelector("#budget-month-result").innerHTML = monthlySummary(month);
+    };
 
     function submit(form, work) {
       if (!form) return;

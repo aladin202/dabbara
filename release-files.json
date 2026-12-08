@@ -6,7 +6,7 @@
   "./gourmet.js": "sha256-1DScHUQUuRp+9Bhiuxk6y0Zgj1T2K7LBWOf4Nps8dU4=",
   "./app.js": "sha256-WVhKu15CTilw65K5pzfvNBWTaKW9yXlTzx8XxPNx+FE=",
   "./backup.js": "sha256-AH7ztRwjv2PIUCWQRn103wLZe67V47DWpgFWNiHkTLY=",
-  "./journal.js": "sha256-QvrC+ZcsvcSKbcH0NL+6TX1tJH2E+mzkCgNbw+1hL0k=",
+  "./journal.js": "sha256-OIj7WAIMUIKAzxZc9iCr5WFBWW1AQ3cWWHKiYJacRhA=",
   "./basket.js": "sha256-+aaFc+TZs8AV7q76N7pz3+FulMpRMh8keYlePZQyvcU=",
   "./budget.js": "sha256-RPpLKoDGJtNSpMxrnDJKMtT562pKLRtQYJfUVy+6ce0=",
   "./device-status.js": "sha256-dIQHamk3Vc6Fl5cs4vjau3CJeG4xpJ8NlMU7+FLECB8=",

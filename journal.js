@@ -337,6 +337,32 @@ const Journal = (() => {
       reconciliation: reconciliation ? structuredClone(reconciliation) : null };
   }
 
+  function monthlyBudget(month) {
+    requireRule(typeof month === "string" && /^\d{4}-\d{2}$/.test(month));
+    const first = parseDate(month + "-01");
+    requireRule(Boolean(first));
+    const receipts = Object.values(view?.receipts ?? {}).filter((receipt) =>
+      receipt.day.startsWith(month + "-") && receipt.lines.length);
+    const lines = receipts.flatMap((receipt) => receipt.lines);
+    const unallocated = Object.keys(view?.values ?? {})
+      .filter((name) => name.startsWith("spent:"))
+      .map((name) => name.slice(6))
+      .sort()
+      .flatMap((day) => {
+        const start = parseDate(day);
+        if (!start || (day.slice(0, 7) !== month && key(add(start, 6)).slice(0, 7) !== month)) return [];
+        const { manualCents, residualCents } = budget(day);
+        const amountCents = residualCents ?? manualCents;
+        return amountCents ? [{ week: day, amountCents, reconciled: residualCents !== null }] : [];
+      });
+    return {
+      knownCents: lines.reduce((total, line) => total + (line.totalCents ?? 0), 0),
+      receipts: receipts.length,
+      incomplete: lines.some((line) => line.totalCents === null),
+      unallocated,
+    };
+  }
+
   function history(day) {
     const receipts = Object.values(view?.receipts ?? {}).filter((receipt) => endOfWeek(receipt.day) === day);
     return receipts.sort((a, b) => b.day.localeCompare(a.day) || b.sequence - a.sequence).map((receipt) => ({
@@ -510,7 +536,7 @@ const Journal = (() => {
   });
   window.addEventListener("storage", () => { if (view) publish(view); });
 
-  return { start, refresh, commit, budget, history, value, status, storageView, exportData, readArchive, restoreArchive,
+  return { start, refresh, commit, budget, monthlyBudget, history, value, status, storageView, exportData, readArchive, restoreArchive,
     draft, saveDraft, checkout,
     onChange: (listener) => listeners.push(listener),
     onRemoteChange: (listener) => remoteListeners.push(listener),

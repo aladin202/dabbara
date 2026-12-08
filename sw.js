@@ -1,4 +1,4 @@
-const RELEASE = "sha256-xxXFcJfL/BERSGX4lki3nBAVY8HvV3zrNHZzGmXBGgU=";
+const RELEASE = "sha256-DC6UibD+HISPtAfSluodBMl6YgQzl3DKbNMm3jGHftw=";
 const CACHE = "dabbara-v7-" + RELEASE;
 const manifestURL = new URL("./release-files.json", self.registration.scope);
 const scope = new URL(self.registration.scope);

@@ -1234,6 +1234,9 @@ async function verifyRecipePhotos(browser, url) {
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
     const checks = [
+      [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],
+      [6, 17, "oil"], [7, 7, "oil"], [10, 10, "oil"],
+      [16, 5, null], [17, 9, null],
       [4, 3, "tomato-paste"], [5, 11, "tomato-paste"], [10, 9, "tomato-paste"],
       [12, 2, "canned-tomato"], [12, 3, "tomato-paste"],
       [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],

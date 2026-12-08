@@ -359,6 +359,7 @@ const Journal = (() => {
       knownCents: lines.reduce((total, line) => total + (line.totalCents ?? 0), 0),
       receipts: receipts.length,
       incomplete: lines.some((line) => line.totalCents === null),
+      hasKnownAmount: lines.some((line) => line.totalCents !== null),
       unallocated,
     };
   }

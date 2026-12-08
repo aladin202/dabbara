@@ -768,8 +768,16 @@ async function verifyMonthlyBudget(browser, url) {
     }));
     await page.reload();
     await month.fill("2027-01");
-    assert.match(await report.innerText(), /0\.00 €/);
+    assert.match(await report.innerText(), /Aucun montant connu/);
     assert.match(await report.innerText(), /total réel du mois est indéterminé/);
+    assert.doesNotMatch(await report.locator("strong").innerText(), /0[.,]00/);
+    await page.evaluate(() => Journal.commit("purchase", "2027-01-01", {
+      lines: [{ ingredient: "egg", quantity: 1, totalCents: 0 }],
+    }, "free-receipt"));
+    await page.reload();
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /Sous-total des montants connus/);
+    assert.equal(await report.locator("strong").innerText(), "0.00 €");
     await capture(page, "after", 360, "14-monthly-budget");
     console.log("Monthly budget: local purchase dates, crossing weeks, cancellations and unknown prices passed");
   } finally {

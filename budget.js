@@ -112,7 +112,9 @@ const Budget = (() => {
   function monthlySummary(month) {
     const report = Journal.monthlyBudget(month);
     const partial = report.incomplete || report.unallocated.length > 0;
-    return '<p>Dépenses sur reçus datés : <strong>' + money(report.knownCents) + '</strong></p>' +
+    const label = report.incomplete ? "Sous-total des montants connus" : "Dépenses sur reçus datés";
+    const amount = report.incomplete && !report.hasKnownAmount ? "Aucun montant connu" : money(report.knownCents);
+    return '<p>' + label + ' : <strong>' + amount + '</strong></p>' +
       (report.receipts ? "" : "<p>Aucun reçu daté pour ce mois.</p>") +
       (partial ? "<p>Le total réel du mois est indéterminé.</p>" : "") +
       (report.incomplete ? "<p>Certains prix des reçus sont inconnus.</p>" : "") +

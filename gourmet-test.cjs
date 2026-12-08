@@ -154,6 +154,21 @@ async function verifyUpdate(browser, server, version, previous) {
   let page = await context.newPage();
   let stage = "initialisation";
   let shellHitsBefore = null;
+  let beforeUpdate = null;
+  const readWorkerState = () => page.evaluate(async () => {
+    const workers = navigator.serviceWorker;
+    const registration = await workers?.getRegistration();
+    return {
+      url: location.href,
+      origin: location.origin,
+      controller: workers?.controller?.state ?? null,
+      active: registration?.active?.state ?? null,
+      waiting: registration?.waiting?.state ?? null,
+      installing: registration?.installing?.state ?? null,
+      caches: await caches.keys(),
+    };
+  }).catch((error) => ({ unavailable: error.message }));
+
   try {
     let oldCache = "dabbara-v" + version;
     if (version === "7") {
@@ -213,8 +228,9 @@ async function verifyUpdate(browser, server, version, previous) {
       return { ...localStorage };
     });
     const readData = () => page.evaluate(() => ({ ...localStorage }));
-    const updateWorker = () =>
-      page.evaluate(async () => {
+    const updateWorker = async () => {
+      beforeUpdate = await readWorkerState();
+      return page.evaluate(async () => {
         const registration = await navigator.serviceWorker.getRegistration();
         if (!registration) throw new Error("Inscription du service worker introuvable");
         return new Promise((resolve, reject) => {
@@ -236,6 +252,7 @@ async function verifyUpdate(browser, server, version, previous) {
           });
         });
       });
+    };
 
     server.setRoot(__dirname);
     // Each blocked deployment must leave the old controller/cache intact.
@@ -385,19 +402,9 @@ async function verifyUpdate(browser, server, version, previous) {
         " keys), cache fallback and offline reopen passed",
     );
   } catch (error) {
-    const browserState = await page.evaluate(async () => {
-      const workers = navigator.serviceWorker;
-      const registration = await workers?.getRegistration();
-      return {
-        controller: workers?.controller?.state ?? null,
-        active: registration?.active?.state ?? null,
-        waiting: registration?.waiting?.state ?? null,
-        installing: registration?.installing?.state ?? null,
-        caches: await caches.keys(),
-      };
-    }).catch((diagnosticError) => ({ unavailable: diagnosticError.message }));
+    const browserState = await readWorkerState();
     const diagnostics = {
-      version, stage, browserState,
+      version, stage, beforeUpdate, browserState,
       ...(shellHitsBefore === null ? {} : {
         faultyShellRequests: (server.faultHits.get("/app.js") ?? 0) - shellHitsBefore,
       }),

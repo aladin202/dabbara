@@ -154,7 +154,8 @@ async function verifyUpdate(browser, server, version, previous) {
   let page = await context.newPage();
   let stage = "initialisation";
   let shellHitsBefore = null;
-  let beforeUpdate = null;
+  let referenceState = null;
+  const attempts = [];
   const readWorkerState = () => page.evaluate(async () => {
     const workers = navigator.serviceWorker;
     const registration = await workers?.getRegistration();
@@ -162,6 +163,9 @@ async function verifyUpdate(browser, server, version, previous) {
       url: location.href,
       origin: location.origin,
       controller: workers?.controller?.state ?? null,
+      scope: registration?.scope ?? null,
+      controllerScript: workers?.controller?.scriptURL ?? null,
+      activeScript: registration?.active?.scriptURL ?? null,
       active: registration?.active?.state ?? null,
       waiting: registration?.waiting?.state ?? null,
       installing: registration?.installing?.state ?? null,
@@ -180,12 +184,21 @@ async function verifyUpdate(browser, server, version, previous) {
     server.setRoot(path.resolve(previous));
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
-    await page.waitForFunction(
-      async (cache) =>
-        Boolean(navigator.serviceWorker.controller) &&
-        (await caches.keys()).includes(cache),
-      oldCache,
-    );
+    // The initial page need not be claimed by the first installation.
+    const readyBy = Date.now() + 10_000;
+    do {
+      referenceState = await readWorkerState();
+      if (referenceState.active === "activated" && referenceState.caches?.includes(oldCache)) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } while (Date.now() < readyBy);
+    assert.equal(referenceState.active, "activated", "The reference worker must finish installing");
+    assert(referenceState.caches?.includes(oldCache), "The reference cache must exist before fault injection");
+    if (referenceState.controller !== "activated") await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+    const referenceController = await page.evaluateHandle(() => navigator.serviceWorker.controller);
+    referenceState = await readWorkerState();
+    assert.equal(referenceState.controller, "activated", "The reference worker must control the page before fault injection");
+    assert.equal(referenceState.active, "activated");
     const expected = await page.evaluate(() => {
       const d = new Date(2026, 11, 6, 12);
       const w = week(d);
@@ -229,29 +242,42 @@ async function verifyUpdate(browser, server, version, previous) {
     });
     const readData = () => page.evaluate(() => ({ ...localStorage }));
     const updateWorker = async () => {
-      beforeUpdate = await readWorkerState();
-      return page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.getRegistration();
-        if (!registration) throw new Error("Inscription du service worker introuvable");
-        return new Promise((resolve, reject) => {
-          const found = () => {
-            const candidate = registration.installing ?? registration.waiting;
-            // A rejected candidate can be cleared before Chromium delivers updatefound.
-            if (!candidate) return resolve("redundant");
-            const check = () => {
-              if (["installed", "redundant"].includes(candidate.state))
-                resolve(candidate.state);
-            };
-            candidate.addEventListener("statechange", check);
-            check();
-          };
-          registration.addEventListener("updatefound", found, { once: true });
-          registration.update().catch((error) => {
-            registration.removeEventListener("updatefound", found);
-            reject(error);
-          });
+      const before = await readWorkerState();
+      const hits = server.faultHits.get("/app.js") ?? 0;
+      const attempt = { stage, before };
+      attempts.push(attempt);
+      try {
+        const result = await page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration();
+            if (!registration) throw new Error("Inscription du service worker introuvable");
+            return new Promise((resolve, reject) => {
+              const found = () => {
+                const candidate = registration.installing ?? registration.waiting;
+                // A rejected candidate can be cleared before Chromium delivers updatefound.
+                if (!candidate) return resolve("redundant");
+                const check = () => {
+                  if (["installed", "redundant"].includes(candidate.state))
+                    resolve(candidate.state);
+                };
+                candidate.addEventListener("statechange", check);
+                check();
+              };
+              registration.addEventListener("updatefound", found, { once: true });
+              registration.update().catch((error) => {
+                registration.removeEventListener("updatefound", found);
+                reject(error);
+              });
+            });
         });
-      });
+        attempt.result = result;
+        return result;
+      } catch (error) {
+        attempt.error = error.message;
+        throw error;
+      } finally {
+        attempt.faultyShellRequests = (server.faultHits.get("/app.js") ?? 0) - hits;
+        attempt.after = await readWorkerState();
+      }
     };
 
     server.setRoot(__dirname);
@@ -273,6 +299,9 @@ async function verifyUpdate(browser, server, version, previous) {
       assert.equal(state, "redundant");
       assert((server.faultHits.get("/app.js") ?? 0) > hitsBefore,
         "The rejected install must have requested the faulty shell");
+      assert(await page.evaluate((previous) =>
+        navigator.serviceWorker.controller === previous && previous?.state === "activated", referenceController),
+      "The rejected install must retain the original activated controller");
       assert.deepEqual(await page.evaluate(() => caches.keys()), [oldCache]);
       assert.deepEqual(await readData(), expected);
     }
@@ -404,7 +433,7 @@ async function verifyUpdate(browser, server, version, previous) {
   } catch (error) {
     const browserState = await readWorkerState();
     const diagnostics = {
-      version, stage, beforeUpdate, browserState,
+      version, stage, referenceState, attempts, browserState,
       ...(shellHitsBefore === null ? {} : {
         faultyShellRequests: (server.faultHits.get("/app.js") ?? 0) - shellHitsBefore,
       }),

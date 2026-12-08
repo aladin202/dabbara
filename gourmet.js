@@ -77,7 +77,7 @@ const recipeIngredientIds = {
   12: { 0: "pasta", 1: "beef", 2: "tomatoCan", 3: "paste", 4: "onion", 5: "garlic", 6: "carrot", 7: "oil", 8: "cheese" },
   13: { 0: "chicken", 1: "rice", 2: "cream", 3: "onion", 4: "garlic", 5: "oil", 6: "butter", 11: "garlic" },
   14: { 0: "chicken", 1: "potato", 2: "cream", 3: "cheese", 4: "oil" },
-  15: { 0: "rice", 1: "chicken", 2: "frozenVeg", 5: "egg", 6: "garlic", 7: "oil" },
+  15: { 0: "rice", 1: "chicken", 2: "frozenVeg", 3: "egg", 4: "garlic", 5: "oil" },
   16: { 0: "steak", 1: "potato", 2: "cream", 3: "butter", 4: "oil" },
   17: { 0: "beef", 1: "rice", 2: "tomatoCan", 3: "paste", 4: "onion", 5: "garlic", 6: "oil" },
   18: { 0: "potato", 1: "beef", 2: "cream", 3: "cheese", 4: "onion", 5: "garlic", 6: "oil" },

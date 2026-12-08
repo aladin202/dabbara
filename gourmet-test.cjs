@@ -153,7 +153,7 @@ async function verifyUpdate(browser, server, version, previous) {
   const context = await makeContext(browser, 390);
   let page = await context.newPage();
   let stage = "initialisation";
-  let shellHitsBefore = server.faultHits.get("/app.js") ?? 0;
+  let shellHitsBefore = null;
   try {
     let oldCache = "dabbara-v" + version;
     if (version === "7") {
@@ -259,6 +259,7 @@ async function verifyUpdate(browser, server, version, previous) {
       assert.deepEqual(await page.evaluate(() => caches.keys()), [oldCache]);
       assert.deepEqual(await readData(), expected);
     }
+    shellHitsBefore = null;
     stage = "réouverture hors ligne avant mise à jour";
     await context.setOffline(true);
     await page.reload();
@@ -284,6 +285,7 @@ async function verifyUpdate(browser, server, version, previous) {
     page = await context.newPage();
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
+    stage = "contrôle du cache après activation";
     await page.waitForFunction(async (cache) => {
       const keys = await caches.keys();
       return (
@@ -293,6 +295,7 @@ async function verifyUpdate(browser, server, version, previous) {
     }, oldCache);
     assert.deepEqual(await readData(), expected);
 
+    stage = "contrôle du shell après activation";
     server.faults.set("/app.js", 503);
     server.faults.set("/release-check", 404);
     assert.equal(
@@ -318,6 +321,7 @@ async function verifyUpdate(browser, server, version, previous) {
     );
     assert.equal(unknownAsset, 404);
 
+    stage = "réouverture hors ligne après activation";
     await page.close();
     await context.setOffline(true);
     page = await context.newPage();
@@ -394,7 +398,9 @@ async function verifyUpdate(browser, server, version, previous) {
     }).catch((diagnosticError) => ({ unavailable: diagnosticError.message }));
     const diagnostics = {
       version, stage, browserState,
-      faultyShellRequests: (server.faultHits.get("/app.js") ?? 0) - shellHitsBefore,
+      ...(shellHitsBefore === null ? {} : {
+        faultyShellRequests: (server.faultHits.get("/app.js") ?? 0) - shellHitsBefore,
+      }),
     };
     throw new Error("Échec du test de migration " + JSON.stringify(diagnostics), { cause: error });
   } finally {

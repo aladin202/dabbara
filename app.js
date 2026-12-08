@@ -358,7 +358,10 @@ function recipeBody(source, recipeId) {
     tiles = [];
   }
   function ingredientLine(line) {
-    for (const text of line.split(/[؛;]|[،,](?!\d)/)) {
+    const separator = recipeId === 15
+      ? /[؛;](?![^()]*\))|[،,](?!\d|[^()]*\))/
+      : /[؛;]|[،,](?!\d)/;
+    for (const text of line.split(separator)) {
       const value = text.trim();
       if (!value) continue;
       tiles.push(
@@ -1311,9 +1314,11 @@ let journalReady = false;
 window.addEventListener("popstate", (event) => {
   if (!journalReady) return;
   saveNavigationContext();
-  showEntry(event.state?.route
+  const next = event.state?.route
     ? { ...event.state, route: readRoute() }
-    : { route: readRoute(), key: crypto.randomUUID(), backSteps: 0 });
+    : { route: readRoute(), key: crypto.randomUUID(), backSteps: 0 };
+  if (!event.state?.route) history.replaceState(next, "");
+  showEntry(next);
 });
 async function startApp() {
   try {

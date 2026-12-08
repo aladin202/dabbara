@@ -152,6 +152,27 @@ async function snapshots(browser, url, width, isBaseline) {
 async function verifyUpdate(browser, server, version, previous) {
   const context = await makeContext(browser, 390);
   let page = await context.newPage();
+  let stage = "initialisation";
+  let shellHitsBefore = null;
+  let referenceState = null;
+  const attempts = [];
+  const readWorkerState = () => page.evaluate(async () => {
+    const workers = navigator.serviceWorker;
+    const registration = await workers?.getRegistration();
+    return {
+      url: location.href,
+      origin: location.origin,
+      controller: workers?.controller?.state ?? null,
+      scope: registration?.scope ?? null,
+      controllerScript: workers?.controller?.scriptURL ?? null,
+      activeScript: registration?.active?.scriptURL ?? null,
+      active: registration?.active?.state ?? null,
+      waiting: registration?.waiting?.state ?? null,
+      installing: registration?.installing?.state ?? null,
+      caches: await caches.keys(),
+    };
+  }).catch((error) => ({ unavailable: error.message }));
+
   try {
     let oldCache = "dabbara-v" + version;
     if (version === "7") {
@@ -163,12 +184,21 @@ async function verifyUpdate(browser, server, version, previous) {
     server.setRoot(path.resolve(previous));
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
-    await page.waitForFunction(
-      async (cache) =>
-        Boolean(navigator.serviceWorker.controller) &&
-        (await caches.keys()).includes(cache),
-      oldCache,
-    );
+    // The initial page need not be claimed by the first installation.
+    const readyBy = Date.now() + 10_000;
+    do {
+      referenceState = await readWorkerState();
+      if (referenceState.active === "activated" && referenceState.caches?.includes(oldCache)) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } while (Date.now() < readyBy);
+    assert.equal(referenceState.active, "activated", "The reference worker must finish installing");
+    assert(referenceState.caches?.includes(oldCache), "The reference cache must exist before fault injection");
+    if (referenceState.controller !== "activated") await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+    const referenceController = await page.evaluateHandle(() => navigator.serviceWorker.controller);
+    referenceState = await readWorkerState();
+    assert.equal(referenceState.controller, "activated", "The reference worker must control the page before fault injection");
+    assert.equal(referenceState.active, "activated");
     const expected = await page.evaluate(() => {
       const d = new Date(2026, 11, 6, 12);
       const w = week(d);
@@ -211,34 +241,52 @@ async function verifyUpdate(browser, server, version, previous) {
       return { ...localStorage };
     });
     const readData = () => page.evaluate(() => ({ ...localStorage }));
-    const updateWorker = () =>
-      page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.getRegistration();
-        return new Promise((resolve, reject) => {
-          const found = () => {
-            const candidate = registration.installing ?? registration.waiting;
-            // A rejected candidate can be cleared before Chromium delivers updatefound.
-            if (!candidate) return resolve("redundant");
-            const check = () => {
-              if (["installed", "redundant"].includes(candidate.state))
-                resolve(candidate.state);
-            };
-            candidate.addEventListener("statechange", check);
-            check();
-          };
-          registration.addEventListener("updatefound", found, { once: true });
-          registration.update().catch((error) => {
-            registration.removeEventListener("updatefound", found);
-            reject(error);
-          });
+    const updateWorker = async () => {
+      const before = await readWorkerState();
+      const hits = server.faultHits.get("/app.js") ?? 0;
+      const attempt = { stage, before };
+      attempts.push(attempt);
+      try {
+        const result = await page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration();
+            if (!registration) throw new Error("Inscription du service worker introuvable");
+            return new Promise((resolve, reject) => {
+              const found = () => {
+                const candidate = registration.installing ?? registration.waiting;
+                // A rejected candidate can be cleared before Chromium delivers updatefound.
+                if (!candidate) return resolve("redundant");
+                const check = () => {
+                  if (["installed", "redundant"].includes(candidate.state))
+                    resolve(candidate.state);
+                };
+                candidate.addEventListener("statechange", check);
+                check();
+              };
+              registration.addEventListener("updatefound", found, { once: true });
+              registration.update().catch((error) => {
+                registration.removeEventListener("updatefound", found);
+                reject(error);
+              });
+            });
         });
-      });
+        attempt.result = result;
+        return result;
+      } catch (error) {
+        attempt.error = error.message;
+        throw error;
+      } finally {
+        attempt.faultyShellRequests = (server.faultHits.get("/app.js") ?? 0) - hits;
+        attempt.after = await readWorkerState();
+      }
+    };
 
     server.setRoot(__dirname);
     // Each blocked deployment must leave the old controller/cache intact.
     for (const fault of [404, 503, "disconnect", 200]) {
+      stage = "rejet du shell " + fault;
       server.faults.set("/app.js", fault);
       const hitsBefore = server.faultHits.get("/app.js") ?? 0;
+      shellHitsBefore = hitsBefore;
       let state;
       try {
         state = await updateWorker();
@@ -251,9 +299,14 @@ async function verifyUpdate(browser, server, version, previous) {
       assert.equal(state, "redundant");
       assert((server.faultHits.get("/app.js") ?? 0) > hitsBefore,
         "The rejected install must have requested the faulty shell");
+      assert(await page.evaluate((previous) =>
+        navigator.serviceWorker.controller === previous && previous?.state === "activated", referenceController),
+      "The rejected install must retain the original activated controller");
       assert.deepEqual(await page.evaluate(() => caches.keys()), [oldCache]);
       assert.deepEqual(await readData(), expected);
     }
+    shellHitsBefore = null;
+    stage = "réouverture hors ligne avant mise à jour";
     await context.setOffline(true);
     await page.reload();
     assert.equal(await page.locator('input[type="date"]').count(), 1);
@@ -261,6 +314,7 @@ async function verifyUpdate(browser, server, version, previous) {
     await context.setOffline(false);
     server.faults.clear();
 
+    stage = "installation du shell valide";
     assert.equal(await updateWorker(), "installed");
     assert(
       await page.evaluate(async () =>
@@ -273,9 +327,11 @@ async function verifyUpdate(browser, server, version, previous) {
     expected["stock:chicken"] = "478.5";
     assert.deepEqual(await readData(), expected);
     await page.close(); // Let the previous controller release its last client.
+    stage = "activation dans un nouvel onglet";
     page = await context.newPage();
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
+    stage = "contrôle du cache après activation";
     await page.waitForFunction(async (cache) => {
       const keys = await caches.keys();
       return (
@@ -285,6 +341,7 @@ async function verifyUpdate(browser, server, version, previous) {
     }, oldCache);
     assert.deepEqual(await readData(), expected);
 
+    stage = "contrôle du shell après activation";
     server.faults.set("/app.js", 503);
     server.faults.set("/release-check", 404);
     assert.equal(
@@ -310,6 +367,7 @@ async function verifyUpdate(browser, server, version, previous) {
     );
     assert.equal(unknownAsset, 404);
 
+    stage = "réouverture hors ligne après activation";
     await page.close();
     await context.setOffline(true);
     page = await context.newPage();
@@ -372,6 +430,15 @@ async function verifyUpdate(browser, server, version, previous) {
         Object.keys(expected).length +
         " keys), cache fallback and offline reopen passed",
     );
+  } catch (error) {
+    const browserState = await readWorkerState();
+    const diagnostics = {
+      version, stage, referenceState, attempts, browserState,
+      ...(shellHitsBefore === null ? {} : {
+        faultyShellRequests: (server.faultHits.get("/app.js") ?? 0) - shellHitsBefore,
+      }),
+    };
+    throw new Error("Échec du test de migration " + JSON.stringify(diagnostics), { cause: error });
   } finally {
     server.faults.clear();
     server.setRoot(__dirname);
@@ -955,6 +1022,16 @@ async function verifyStaleBudget(browser, url) {
 }
 
 async function verifyJournalUpdate(browser, server, previous) {
+  const releasePattern = /const RELEASE = "([^"]+)"/;
+  const [oldWorkerSource, newWorkerSource] = await Promise.all(
+    [previous, __dirname].map((root) => fs.readFile(path.join(root, "sw.js"), "utf8")),
+  );
+  const previousRelease = oldWorkerSource.match(releasePattern)?.[1];
+  const candidateRelease = newWorkerSource.match(releasePattern)?.[1];
+  assert(previousRelease && candidateRelease, "Les deux versions doivent fournir une empreinte PWA.");
+  assert.notEqual(previousRelease, candidateRelease,
+    "JOURNAL_BASELINE doit pointer vers une version avec journal et une empreinte PWA différente du candidat.");
+  const oldCache = "dabbara-v7-" + previousRelease;
   const context = await makeContext(browser, 390);
   try {
     server.setRoot(previous);
@@ -964,8 +1041,6 @@ async function verifyJournalUpdate(browser, server, previous) {
     await page.locator(".meal").first().waitFor();
     await page.reload();
     await page.locator(".meal").first().waitFor();
-    const oldWorkerSource = await fs.readFile(path.join(previous, "sw.js"), "utf8");
-    const oldCache = "dabbara-v7-" + oldWorkerSource.match(/const RELEASE = "([^"]+)"/)[1];
     const archive = await page.evaluate(async () => {
       await Journal.commit("purchase", "2026-12-06", {
         lines: [{ ingredient: "egg", quantity: 12, totalCents: 199 }],
@@ -1196,6 +1271,10 @@ async function verifyRecipePhotos(browser, url) {
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
     const checks = [
+      [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],
+      [6, 17, "oil"], [7, 7, "oil"], [10, 10, "oil"],
+      [15, 2, "frozen-veg"], [15, 3, "eggs"], [15, 4, "garlic"], [15, 5, "oil"],
+      [16, 5, null], [17, 9, null],
       [4, 3, "tomato-paste"], [5, 11, "tomato-paste"], [10, 9, "tomato-paste"],
       [12, 2, "canned-tomato"], [12, 3, "tomato-paste"],
       [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],
@@ -1217,6 +1296,20 @@ async function verifyRecipePhotos(browser, url) {
       }));
     }
     assert.equal(await page.evaluate(() => ingredientPhoto(12, 3, "25 g de concentré de tomate")), "tomato-paste");
+    await page.goto(url + "/#recettes/recipe/15");
+    const tiles = page.locator(".recipe-check.ingredient");
+    await tiles.nth(2).waitFor();
+    assert.equal(await tiles.count(), 8);
+    assert.match(await tiles.nth(2).innerText(), /petits pois، سفنارية، ذرة\)/);
+    const eggs = tiles.nth(3).locator("input");
+    const garlic = tiles.nth(4).locator("input");
+    await eggs.check();
+    await page.locator(".cook-launch").click();
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
+    await tiles.nth(3).locator("input:checked").waitFor();
+    assert(await eggs.isChecked());
+    assert(!(await garlic.isChecked()));
+
     console.log("Recipe photos: exact assets, ambiguous fallback and stable tile identity offline passed");
   } finally {
     await context.close();

@@ -1266,7 +1266,7 @@ async function verifyRecipeSearch(browser, url) {
     await cards.first().waitFor();
     const ids = () => cards.evaluateAll((items) => items.map((item) =>
       Number(item.getAttribute("onclick").match(/recipe\((\d+)\)/)[1])));
-    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["SOUPE LENTILLES", 26]]) {
+    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["شربة بالفطر", 9], ["شوربة بالفطر", 9], ["SOUPE LENTILLES", 26]]) {
       await search.fill(query);
       assert.equal((await ids())[0], id, query);
     }

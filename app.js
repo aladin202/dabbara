@@ -471,7 +471,7 @@ function normalizeRecipeSearch(text) {
 }
 
 const recipeSearchAliases = {
-  9: "velouté de légumes et champignons",
+  9: "velouté de légumes et champignons شربة بالفطر شوربة بالفطر",
   26: "soupe de lentilles corail",
 };
 

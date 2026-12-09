@@ -817,8 +817,8 @@ async function verifyComparatorFixtures(browser, url) {
         invalidOffers: [
           { id: "", price: 1 }, { id: true, price: 1 }, { id: "a", price: true },
           { id: "a", price: [1] }, { id: "a", price: "1.001" },
-        ].map((offer) => normalize({ pack_size: "250 g", ...offer }, "fixture")),
-        decimalPrice: quote(normalize({ id: " b ", pack_size: "250 g", price: "0,29", available: true },
+        ].map((offer) => normalize({ title: "Fixture", pack_size: "250 g", ...offer }, "fixture")),
+        decimalPrice: quote(normalize({ id: " b ", title: "Fixture", pack_size: "250 g", price: "0,29", available: true },
           "fixture"), 750, "g").totalCents,
         exact: [exact.packs, exact.totalCents, exact.remainder],
         above: [above.packs, above.totalCents, above.remainder],
@@ -836,7 +836,11 @@ async function verifyComparatorFixtures(browser, url) {
     await page.locator("#ingredient").selectOption("chicken");
     await page.evaluate(() => {
       GroceryAPI.search = async () => ({ data: { products: [
-        null, false, [], { id: "fixture-max", title: "Offre valide", pack_size: "100 kg",
+        null, false, [],
+        { id: "invalid-pack", title: "Format objet", pack_size: { toString: null }, price: 1, available: true },
+        { id: "invalid-title", title: { toString: null }, pack_size: "100 kg", price: 1, available: true },
+        { id: "missing-title", pack_size: "100 kg", price: 1, available: true },
+        { id: "fixture-max", title: "Offre valide", pack_size: "100 kg",
           price: "90071992547409.82", available: true },
       ] } });
     });

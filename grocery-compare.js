@@ -7,7 +7,8 @@
   }
 
   function packSize(value) {
-    const text = String(value ?? "").toLowerCase().replace(/,/g, ".").trim();
+    if (typeof value !== "string") return null;
+    const text = value.toLowerCase().replace(/,/g, ".").trim();
     const match = text.match(/^(?:(\d+)\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(kg|g|ml|cl|l|pièces?|œufs|oeufs)$/u);
     if (!match) return null;
     const count = Number(match[1] ?? 1);
@@ -40,11 +41,12 @@
     const rawId = product.id ?? product.product_id;
     const id = typeof rawId === "string" ? rawId.trim()
       : Number.isSafeInteger(rawId) && rawId >= 0 ? String(rawId) : "";
+    const title = product.title ?? product.name;
     const cents = retailPriceCents(product.price);
-    if (!pack || !id || cents === null) return null;
+    if (!pack || !id || cents === null || typeof title !== "string" || !title.trim()) return null;
     return {
       retailer, id,
-      title: String(product.title ?? product.name ?? ""), priceCents: cents, ...pack,
+      title: title.trim(), priceCents: cents, ...pack,
       available: product.available === true || product.availability === "InStock",
       url: product.url ?? null,
     };

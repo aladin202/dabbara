@@ -152,6 +152,27 @@ async function snapshots(browser, url, width, isBaseline) {
 async function verifyUpdate(browser, server, version, previous) {
   const context = await makeContext(browser, 390);
   let page = await context.newPage();
+  let stage = "initialisation";
+  let shellHitsBefore = null;
+  let referenceState = null;
+  const attempts = [];
+  const readWorkerState = () => page.evaluate(async () => {
+    const workers = navigator.serviceWorker;
+    const registration = await workers?.getRegistration();
+    return {
+      url: location.href,
+      origin: location.origin,
+      controller: workers?.controller?.state ?? null,
+      scope: registration?.scope ?? null,
+      controllerScript: workers?.controller?.scriptURL ?? null,
+      activeScript: registration?.active?.scriptURL ?? null,
+      active: registration?.active?.state ?? null,
+      waiting: registration?.waiting?.state ?? null,
+      installing: registration?.installing?.state ?? null,
+      caches: await caches.keys(),
+    };
+  }).catch((error) => ({ unavailable: error.message }));
+
   try {
     let oldCache = "dabbara-v" + version;
     if (version === "7") {
@@ -163,12 +184,21 @@ async function verifyUpdate(browser, server, version, previous) {
     server.setRoot(path.resolve(previous));
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
-    await page.waitForFunction(
-      async (cache) =>
-        Boolean(navigator.serviceWorker.controller) &&
-        (await caches.keys()).includes(cache),
-      oldCache,
-    );
+    // The initial page need not be claimed by the first installation.
+    const readyBy = Date.now() + 10_000;
+    do {
+      referenceState = await readWorkerState();
+      if (referenceState.active === "activated" && referenceState.caches?.includes(oldCache)) break;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    } while (Date.now() < readyBy);
+    assert.equal(referenceState.active, "activated", "The reference worker must finish installing");
+    assert(referenceState.caches?.includes(oldCache), "The reference cache must exist before fault injection");
+    if (referenceState.controller !== "activated") await page.reload();
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+    const referenceController = await page.evaluateHandle(() => navigator.serviceWorker.controller);
+    referenceState = await readWorkerState();
+    assert.equal(referenceState.controller, "activated", "The reference worker must control the page before fault injection");
+    assert.equal(referenceState.active, "activated");
     const expected = await page.evaluate(() => {
       const d = new Date(2026, 11, 6, 12);
       const w = week(d);
@@ -211,34 +241,52 @@ async function verifyUpdate(browser, server, version, previous) {
       return { ...localStorage };
     });
     const readData = () => page.evaluate(() => ({ ...localStorage }));
-    const updateWorker = () =>
-      page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.getRegistration();
-        return new Promise((resolve, reject) => {
-          const found = () => {
-            const candidate = registration.installing ?? registration.waiting;
-            // A rejected candidate can be cleared before Chromium delivers updatefound.
-            if (!candidate) return resolve("redundant");
-            const check = () => {
-              if (["installed", "redundant"].includes(candidate.state))
-                resolve(candidate.state);
-            };
-            candidate.addEventListener("statechange", check);
-            check();
-          };
-          registration.addEventListener("updatefound", found, { once: true });
-          registration.update().catch((error) => {
-            registration.removeEventListener("updatefound", found);
-            reject(error);
-          });
+    const updateWorker = async () => {
+      const before = await readWorkerState();
+      const hits = server.faultHits.get("/app.js") ?? 0;
+      const attempt = { stage, before };
+      attempts.push(attempt);
+      try {
+        const result = await page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.getRegistration();
+            if (!registration) throw new Error("Inscription du service worker introuvable");
+            return new Promise((resolve, reject) => {
+              const found = () => {
+                const candidate = registration.installing ?? registration.waiting;
+                // A rejected candidate can be cleared before Chromium delivers updatefound.
+                if (!candidate) return resolve("redundant");
+                const check = () => {
+                  if (["installed", "redundant"].includes(candidate.state))
+                    resolve(candidate.state);
+                };
+                candidate.addEventListener("statechange", check);
+                check();
+              };
+              registration.addEventListener("updatefound", found, { once: true });
+              registration.update().catch((error) => {
+                registration.removeEventListener("updatefound", found);
+                reject(error);
+              });
+            });
         });
-      });
+        attempt.result = result;
+        return result;
+      } catch (error) {
+        attempt.error = error.message;
+        throw error;
+      } finally {
+        attempt.faultyShellRequests = (server.faultHits.get("/app.js") ?? 0) - hits;
+        attempt.after = await readWorkerState();
+      }
+    };
 
     server.setRoot(__dirname);
     // Each blocked deployment must leave the old controller/cache intact.
     for (const fault of [404, 503, "disconnect", 200]) {
+      stage = "rejet du shell " + fault;
       server.faults.set("/app.js", fault);
       const hitsBefore = server.faultHits.get("/app.js") ?? 0;
+      shellHitsBefore = hitsBefore;
       let state;
       try {
         state = await updateWorker();
@@ -251,9 +299,14 @@ async function verifyUpdate(browser, server, version, previous) {
       assert.equal(state, "redundant");
       assert((server.faultHits.get("/app.js") ?? 0) > hitsBefore,
         "The rejected install must have requested the faulty shell");
+      assert(await page.evaluate((previous) =>
+        navigator.serviceWorker.controller === previous && previous?.state === "activated", referenceController),
+      "The rejected install must retain the original activated controller");
       assert.deepEqual(await page.evaluate(() => caches.keys()), [oldCache]);
       assert.deepEqual(await readData(), expected);
     }
+    shellHitsBefore = null;
+    stage = "réouverture hors ligne avant mise à jour";
     await context.setOffline(true);
     await page.reload();
     assert.equal(await page.locator('input[type="date"]').count(), 1);
@@ -261,6 +314,7 @@ async function verifyUpdate(browser, server, version, previous) {
     await context.setOffline(false);
     server.faults.clear();
 
+    stage = "installation du shell valide";
     assert.equal(await updateWorker(), "installed");
     assert(
       await page.evaluate(async () =>
@@ -273,9 +327,11 @@ async function verifyUpdate(browser, server, version, previous) {
     expected["stock:chicken"] = "478.5";
     assert.deepEqual(await readData(), expected);
     await page.close(); // Let the previous controller release its last client.
+    stage = "activation dans un nouvel onglet";
     page = await context.newPage();
     await page.clock.setFixedTime(stamp);
     await page.goto(server.url);
+    stage = "contrôle du cache après activation";
     await page.waitForFunction(async (cache) => {
       const keys = await caches.keys();
       return (
@@ -285,6 +341,7 @@ async function verifyUpdate(browser, server, version, previous) {
     }, oldCache);
     assert.deepEqual(await readData(), expected);
 
+    stage = "contrôle du shell après activation";
     server.faults.set("/app.js", 503);
     server.faults.set("/release-check", 404);
     assert.equal(
@@ -310,6 +367,7 @@ async function verifyUpdate(browser, server, version, previous) {
     );
     assert.equal(unknownAsset, 404);
 
+    stage = "réouverture hors ligne après activation";
     await page.close();
     await context.setOffline(true);
     page = await context.newPage();
@@ -372,6 +430,15 @@ async function verifyUpdate(browser, server, version, previous) {
         Object.keys(expected).length +
         " keys), cache fallback and offline reopen passed",
     );
+  } catch (error) {
+    const browserState = await readWorkerState();
+    const diagnostics = {
+      version, stage, referenceState, attempts, browserState,
+      ...(shellHitsBefore === null ? {} : {
+        faultyShellRequests: (server.faultHits.get("/app.js") ?? 0) - shellHitsBefore,
+      }),
+    };
+    throw new Error("Échec du test de migration " + JSON.stringify(diagnostics), { cause: error });
   } finally {
     server.faults.clear();
     server.setRoot(__dirname);
@@ -732,6 +799,115 @@ async function verify(url, profile) {
   }
 }
 
+async function verifyComparatorFixtures(browser, url) {
+  const context = await makeContext(browser, 390);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url);
+    await page.locator(".meal").first().waitFor();
+    const results = await page.evaluate(() => {
+      const { packSize, normalize, quote, compare } = GroceryCompare;
+      const product = normalize({ id: "a", title: "Fixture", pack_size: "3,3 g", price: 2, available: true }, "fixture");
+      const sizes = ["0 g", "2 × 1,5 pièces", "2 × 0,5 pièces", "300 g / 180 g égoutté", "2 x 3 x 100 g"];
+      const exact = quote(product, 9.9, "g");
+      const above = quote(product, 9.9001, "g");
+      return {
+        rejected: sizes.map(packSize), converted: packSize("2 × 250 ml"),
+        invalidOffers: [
+          { id: "", price: 1 }, { id: true, price: 1 }, { id: "a", price: true },
+          { id: "a", price: [1] }, { id: "a", price: "1.001" },
+        ].map((offer) => normalize({ title: "Fixture", pack_size: "250 g", ...offer }, "fixture")),
+        decimalPrice: quote(normalize({ id: " b ", title: "Fixture", pack_size: "250 g", price: "0,29", available: true },
+          "fixture"), 750, "g").totalCents,
+        exact: [exact.packs, exact.totalCents, exact.remainder],
+        above: [above.packs, above.totalCents, above.remainder],
+        withoutApproval: compare([product], 9.9, "g", []).length,
+        withApproval: compare([product], 9.9, "g", ["fixture:a"]).length,
+      };
+    });
+    assert.deepEqual(results, {
+      rejected: [null, null, null, null, null], converted: { quantity: 500, unit: "ml" },
+      invalidOffers: [null, null, null, null, null], decimalPrice: 87,
+      exact: [3, 600, 0], above: [4, 800, 3.2999], withoutApproval: 0, withApproval: 1,
+    });
+    await go(page, "Courses");
+    await page.getByRole("button", { name: "Prix", exact: true }).click();
+    await page.locator("#ingredient").selectOption("chicken");
+    await page.evaluate(() => {
+      GroceryAPI.search = async () => ({ data: { products: [
+        null, false, [],
+        { id: "invalid-pack", title: "Format objet", pack_size: { toString: null }, price: 1, available: true },
+        { id: "invalid-title", title: { toString: null }, pack_size: "100 kg", price: 1, available: true },
+        { id: "missing-title", pack_size: "100 kg", price: 1, available: true },
+        { id: "fixture-max", title: "Offre valide", pack_size: "100 kg",
+          price: "90071992547409.82", available: true },
+      ] } });
+    });
+    await page.getByRole("button", { name: "Actualiser les prix" }).click();
+    const offer = page.locator("#priceResults p");
+    await offer.waitFor();
+    assert.equal(await offer.count(), 1);
+    assert.match(await offer.innerText(), /Offre valide.*90071992547409\.82 €/);
+    console.log("Comparator fixtures: discrete quantities, exact decimal packs and approval passed");
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyMonthlyBudget(browser, url) {
+  const context = await makeContext(browser, 360);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, (route) => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#budget?semaine=2026-12-26");
+    const month = page.locator("#budget-month");
+    await month.waitFor();
+    await page.evaluate(async () => {
+      const receipt = (day, id, totalCents) => Journal.commit("purchase", day, {
+        lines: [{ ingredient: "egg", quantity: 2, totalCents }],
+      }, id);
+      await receipt("2026-12-31", "dec-receipt", 1500);
+      await receipt("2027-01-01", "jan-receipt", 2300);
+      await receipt("2027-01-01", "unknown-receipt", null);
+      await Journal.commit("preference", "2026-12-26", { name: "spent:2026-12-26", value: "80" });
+      await Journal.commit("purchaseCorrection", "2026-12-31", {
+        receiptId: "dec-receipt", expectedRevision: "dec-receipt", reason: "Correction",
+        lines: [{ ingredient: "egg", quantity: 2, totalCents: 1700 }],
+      });
+    });
+    await page.reload();
+    const report = page.locator("#budget-month-result");
+    assert.match(await report.innerText(), /17\.00 €/);
+    assert.match(await report.innerText(), /80\.00 €/);
+    assert.doesNotMatch(await report.innerText(), /23\.00 €/);
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /23\.00 €/);
+    assert.match(await report.innerText(), /80\.00 €/);
+    assert.match(await report.innerText(), /prix des reçus sont inconnus/);
+    assert.doesNotMatch(await report.innerText(), /17\.00 €/);
+    await page.evaluate(() => Journal.commit("purchaseCorrection", "2027-01-01", {
+      receiptId: "jan-receipt", expectedRevision: "jan-receipt", reason: "Annulation", lines: [],
+    }));
+    await page.reload();
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /Aucun montant connu/);
+    assert.match(await report.innerText(), /total réel du mois est indéterminé/);
+    assert.doesNotMatch(await report.locator("strong").innerText(), /0[.,]00/);
+    await page.evaluate(() => Journal.commit("purchase", "2027-01-01", {
+      lines: [{ ingredient: "egg", quantity: 1, totalCents: 0 }],
+    }, "free-receipt"));
+    await page.reload();
+    await month.fill("2027-01");
+    assert.match(await report.innerText(), /Sous-total des montants connus/);
+    assert.equal(await report.locator("strong").innerText(), "0.00 €");
+    await capture(page, "after", 360, "14-monthly-budget");
+    console.log("Monthly budget: local purchase dates, crossing weeks, cancellations and unknown prices passed");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyWeeklyBudget(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -871,6 +1047,16 @@ async function verifyStaleBudget(browser, url) {
 }
 
 async function verifyJournalUpdate(browser, server, previous) {
+  const releasePattern = /const RELEASE = "([^"]+)"/;
+  const [oldWorkerSource, newWorkerSource] = await Promise.all(
+    [previous, __dirname].map((root) => fs.readFile(path.join(root, "sw.js"), "utf8")),
+  );
+  const previousRelease = oldWorkerSource.match(releasePattern)?.[1];
+  const candidateRelease = newWorkerSource.match(releasePattern)?.[1];
+  assert(previousRelease && candidateRelease, "Les deux versions doivent fournir une empreinte PWA.");
+  assert.notEqual(previousRelease, candidateRelease,
+    "JOURNAL_BASELINE doit pointer vers une version avec journal et une empreinte PWA différente du candidat.");
+  const oldCache = "dabbara-v7-" + previousRelease;
   const context = await makeContext(browser, 390);
   try {
     server.setRoot(previous);
@@ -880,8 +1066,6 @@ async function verifyJournalUpdate(browser, server, previous) {
     await page.locator(".meal").first().waitFor();
     await page.reload();
     await page.locator(".meal").first().waitFor();
-    const oldWorkerSource = await fs.readFile(path.join(previous, "sw.js"), "utf8");
-    const oldCache = "dabbara-v7-" + oldWorkerSource.match(/const RELEASE = "([^"]+)"/)[1];
     const archive = await page.evaluate(async () => {
       await Journal.commit("purchase", "2026-12-06", {
         lines: [{ ingredient: "egg", quantity: 12, totalCents: 199 }],
@@ -1082,7 +1266,7 @@ async function verifyRecipeSearch(browser, url) {
     await cards.first().waitFor();
     const ids = () => cards.evaluateAll((items) => items.map((item) =>
       Number(item.getAttribute("onclick").match(/recipe\((\d+)\)/)[1])));
-    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["SOUPE LENTILLES", 26]]) {
+    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["شربة بالفطر", 9], ["شوربة بالفطر", 9], ["SOUPE LENTILLES", 26]]) {
       await search.fill(query);
       assert.equal((await ids())[0], id, query);
     }
@@ -1112,6 +1296,10 @@ async function verifyRecipePhotos(browser, url) {
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
     const checks = [
+      [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],
+      [6, 17, "oil"], [7, 7, "oil"], [10, 10, "oil"],
+      [15, 2, "frozen-veg"], [15, 3, "eggs"], [15, 4, "garlic"], [15, 5, "oil"],
+      [16, 5, null], [17, 9, null],
       [4, 3, "tomato-paste"], [5, 11, "tomato-paste"], [10, 9, "tomato-paste"],
       [12, 2, "canned-tomato"], [12, 3, "tomato-paste"],
       [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],
@@ -1133,6 +1321,20 @@ async function verifyRecipePhotos(browser, url) {
       }));
     }
     assert.equal(await page.evaluate(() => ingredientPhoto(12, 3, "25 g de concentré de tomate")), "tomato-paste");
+    await page.goto(url + "/#recettes/recipe/15");
+    const tiles = page.locator(".recipe-check.ingredient");
+    await tiles.nth(2).waitFor();
+    assert.equal(await tiles.count(), 8);
+    assert.match(await tiles.nth(2).innerText(), /petits pois، سفنارية، ذرة\)/);
+    const eggs = tiles.nth(3).locator("input");
+    const garlic = tiles.nth(4).locator("input");
+    await eggs.check();
+    await page.locator(".cook-launch").click();
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
+    await tiles.nth(3).locator("input:checked").waitFor();
+    assert(await eggs.isChecked());
+    assert(!(await garlic.isChecked()));
+
     console.log("Recipe photos: exact assets, ambiguous fallback and stable tile identity offline passed");
   } finally {
     await context.close();
@@ -1822,6 +2024,8 @@ async function verifyNavigation(browser, url) {
       );
     }
     await verifyWeeklyBudget(browser, server.url);
+    await verifyMonthlyBudget(browser, server.url);
+    await verifyComparatorFixtures(browser, server.url);
     await verifyStaleBudget(browser, server.url);
     await verifyBasket(browser, server.url);
     await verifyStaleDinner(browser, server.url);

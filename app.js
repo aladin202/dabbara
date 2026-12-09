@@ -127,16 +127,26 @@ function saveCookSession() {
   }
 }
 
+function readCookSession(id) {
+  try {
+    return JSON.parse(sessionStorage.getItem(cookSessionKey(id)));
+  } catch {
+    return null;
+  }
+}
+
+function hasCookProgress(id) {
+  if (activeCookRecipe === id)
+    return Boolean(cookingIndex || cookActions.size || cookDeadline || cookRemaining || cookExpired);
+  const saved = readCookSession(id);
+  return Boolean(saved?.step || saved?.actions?.length || saved?.deadline || saved?.remaining || saved?.expired);
+}
+
 function loadCookSession(id) {
   if (activeCookRecipe === id) return;
   clearInterval(cookTimer);
   cookTimer = null;
-  let saved;
-  try {
-    saved = JSON.parse(sessionStorage.getItem(cookSessionKey(id)));
-  } catch {
-    saved = null;
-  }
+  const saved = readCookSession(id);
   activeCookRecipe = id;
   cookingIndex = Number.isInteger(saved?.step) && saved.step >= 0 &&
     saved.step < get(id).steps.length ? saved.step : 0;
@@ -233,6 +243,15 @@ function recipeHero(id, handler, backLabel, compact = false) {
 function focusScreen() {
   window.scrollTo(0, 0);
   app.querySelector("h1")?.focus({ preventScroll: true });
+}
+
+function restartCooking(id) {
+  if (!window.confirm("تعاود من الأول؟ التقدّم والوقت المسجّلين للوصفة هاذي يتفسخوا.")) return;
+  loadCookSession(id);
+  cookingIndex = 0;
+  cookActions = new Set();
+  resetCookTimer();
+  startCooking(id);
 }
 
 function startCooking(id) {
@@ -430,6 +449,7 @@ function recipe(id) {
 function recipeScreen(id) {
   setView("recipe");
   const r = get(id);
+  const resume = hasCookProgress(id);
   app.innerHTML =
     recipeHero(id, "goBack()", "Retour") +
     '<section class="recipe-detail"><small>وصفة <bdi>' +
@@ -449,7 +469,9 @@ function recipeScreen(id) {
     id +
     ')">' +
     icon("steam") +
-    ' <span lang="ar-TN">ابدأ الطياب</span></button></div>';
+    ' <span lang="ar-TN">' + (resume ? "كمّل الطياب" : "ابدأ الطياب") + '</span></button>' +
+    (resume ? '<button type="button" lang="ar-TN" onclick="restartCooking(' + id + ')">عاود من الأول</button>' : "") +
+    '</div>';
   app.querySelectorAll("[data-recipe-check]").forEach((input) => {
     input.onchange = () =>
       updateCheck(recipeChecks, input.dataset.recipeCheck, input.checked);

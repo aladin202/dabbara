@@ -1230,7 +1230,11 @@ async function verifyCookingResume(browser, url) {
     await page.getByRole("button", { name: "3 min", exact: true }).click();
     const deadline = await page.evaluate(() => cookDeadline);
     await page.getByRole("button", { name: "Retour à la recette" }).click();
-    await launch.click();
+    const restart = page.getByRole("button", { name: "عاود من الأول" });
+    await restart.waitFor();
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await restart.click();
+    await page.getByRole("button", { name: "كمّل الطياب" }).click();
     assert.equal(await page.evaluate(() => cookingIndex), 1);
     assert(await action.isChecked());
     await page.clock.setSystemTime(new Date(deadline - 25_000));
@@ -1249,6 +1253,19 @@ async function verifyCookingResume(browser, url) {
     await launch.click();
     assert.equal(await page.evaluate(() => cookingIndex), 0);
     assert.equal(await page.locator("#cook-clock").textContent(), "0:00");
+    await next.click();
+    await action.check();
+    await page.getByRole("button", { name: "3 min", exact: true }).click();
+    await page.getByRole("button", { name: "Réinitialiser" }).click();
+    assert.equal(await page.evaluate(() => cookingIndex), 1);
+    assert(await action.isChecked());
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await restart.click();
+    assert.equal(await page.evaluate(() => cookingIndex), 0);
+    assert.equal(await page.evaluate(() => cookActions.size), 0);
+    assert.equal(await page.locator("#cook-clock").textContent(), "0:00");
+    assert.equal(await page.evaluate(() => Journal.exportData()), journalBefore);
     console.log("Cooking resume: recipe return, reload, expiry and independent finish passed");
   } finally {
     await context.close();

@@ -1298,6 +1298,14 @@ async function verifyRecipeSearch(browser, url) {
       await search.fill(query);
       assert.equal((await ids())[0], id, query);
     }
+    for (const [query, id] of [["soupe champignnos", 9], ["شربة بالفطز", 9], ["soupe lentiles", 26]]) {
+      await search.fill(query);
+      assert.equal((await ids())[0], id, query);
+    }
+    for (const query of ["xyzxyz", "soupx champignnos", "zz"]) {
+      await search.fill(query);
+      assert.deepEqual(await ids(), [], query);
+    }
     await search.fill("champignons");
     const ranked = await ids();
     assert(ranked.length > 1);

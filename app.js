@@ -611,7 +611,9 @@ function filterRecipes(category) {
           metrics(r.id) +
           "</button>",
       )
-      .join("") || '<p role="status">ما فماش وصفات</p>';
+      .join("") || (recipeAllergen
+        ? '<p role="status" lang="fr" dir="ltr">Aucun résultat avec une présence documentée pour ces filtres. Cela ne prouve pas l’absence de l’allergène.</p>'
+        : '<p role="status">ما فماش وصفات</p>');
 }
 
 function recipeGallery() {
@@ -638,6 +640,7 @@ function recipeGallery() {
     Object.entries(recipeAllergens).map(([id, [label]]) =>
       '<option value="' + id + '"' + (recipeAllergen === id ? ' selected' : '') + '>' + label + '</option>'
     ).join("") + '</select></label>' +
+    '<p lang="fr" dir="ltr">Les indications sont partielles. Vérifiez la composition des produits utilisés.</p>' +
     '<button type="button" id="recipeReset">Réinitialiser la recherche et les filtres</button>' +
     '<div class="recipe-grid" id="recipeGrid"></div>'
   );

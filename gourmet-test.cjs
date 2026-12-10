@@ -1342,6 +1342,9 @@ async function verifyRecipeSearch(browser, url) {
     await page.locator('[data-cat="fish"]').click();
     await allergens.selectOption("crustaceans");
     assert.deepEqual(await ids(), [4]);
+    await search.fill("xyzxyz");
+    await page.getByRole("status").filter({ hasText: "Cela ne prouve pas l’absence de l’allergène." }).waitFor();
+    await search.clear();
     await allergens.selectOption("fish");
     assert(!(await ids()).includes(4));
     await page.locator('[data-cat="breakfast"]').click();

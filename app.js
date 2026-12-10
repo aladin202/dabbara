@@ -459,6 +459,7 @@ function recipeScreen(id) {
     "</bdi></h1>" +
     (r.ingredientCoverage === "partial" ? '<p lang="fr" dir="ltr">Courses : quantités partielles. Vérifiez les variantes et les quantités indiquées dans la fiche.</p>' : "") +
     metrics(id, r.body.split(/(?:^|\n)(?:المقادير|خلطة التوابل)/, 1)[0]) +
+    recipeAllergenDetails(r) +
     '<div class="recipe-body">' +
     recipeBody(r.body, id) +
     "</div></section>" +
@@ -488,6 +489,37 @@ const additionalRecipeCategories = {
   desserts: [8],
   fish: [4, 19, 20, 25, 28, 30, 35],
 };
+// Presence verified from structured ingredients and the approved source notes in #11.
+const recipeAllergens = {
+  milk: ["Lait", ["buttermilk", "butter", "creamPlain", "parmesan", "cream", "herbCheese",
+    "yogurt", "greekYogurt", "milk", "freshCheese", "cheddar", "creamLight", "condensedMilk", "cheese", "blanc"]],
+  egg: ["Œuf", ["egg"]],
+  fish: ["Poisson", ["salmon", "tuna"]],
+  crustaceans: ["Crustacés", ["shrimp"]],
+  soy: ["Soja", ["soy"]],
+  mustard: ["Moutarde", ["mustard"]],
+  celery: ["Céleri", []],
+  hazelnut: ["Noisette", []],
+};
+const sourceAllergens = { 1: ["mustard", "celery"], 8: ["hazelnut"] };
+const optionalAllergens = { 37: ["egg"] };
+
+function documentedRecipeAllergens(recipe) {
+  return Object.keys(recipeAllergens).filter((key) =>
+    sourceAllergens[recipe.id]?.includes(key) ||
+      recipe.ingredients.some(([id]) => recipeAllergens[key][1].includes(id)));
+}
+
+function recipeAllergenDetails(recipe) {
+  const present = documentedRecipeAllergens(recipe).map((key) => recipeAllergens[key][0]);
+  const optional = (optionalAllergens[recipe.id] ?? []).map((key) => recipeAllergens[key][0]);
+  return '<div class="recipe-allergens" lang="fr" dir="ltr"><p>Allergènes documentés : ' +
+    (present.join(", ") || "non renseignés") + '.</p>' +
+    (optional.length ? '<p>Option documentée : ' + optional.join(", ") + '.</p>' : '') +
+    '<p>Composition à vérifier pour les autres allergènes et les produits utilisés.</p></div>';
+}
+
+let recipeAllergen = "";
 let recipeFilter = "all";
 let recipeQuery = "";
 
@@ -562,6 +594,8 @@ function filterRecipes(category) {
     recipes
       .filter((recipe) => category === "all" || recipe.category === category ||
         additionalRecipeCategories[category]?.includes(recipe.id))
+      .filter((recipe) => !recipeAllergen || documentedRecipeAllergens(recipe).includes(recipeAllergen) ||
+        optionalAllergens[recipe.id]?.includes(recipeAllergen))
       .map((recipe) => ({ recipe, score: recipeSearchScore(words, recipeSearchIndex.get(recipe.id)) }))
       .filter(({ score }) => Number.isFinite(score))
       .sort((a, b) => b.score - a.score)
@@ -599,7 +633,12 @@ function recipeGallery() {
           "</button>",
       )
       .join("") +
-    '</div><button type="button" id="recipeReset">Réinitialiser la recherche et le filtre</button>' +
+    '</div><label dir="ltr">Allergènes documentés (options comprises) ' +
+    '<select id="recipeAllergen"><option value="">Tous les résultats</option>' +
+    Object.entries(recipeAllergens).map(([id, [label]]) =>
+      '<option value="' + id + '"' + (recipeAllergen === id ? ' selected' : '') + '>' + label + '</option>'
+    ).join("") + '</select></label>' +
+    '<button type="button" id="recipeReset">Réinitialiser la recherche et les filtres</button>' +
     '<div class="recipe-grid" id="recipeGrid"></div>'
   );
 }
@@ -771,6 +810,7 @@ function saveNavigationContext() {
     focus: controls.indexOf(document.activeElement),
     query: recipeQuery,
     filter: recipeFilter,
+    allergen: recipeAllergen,
     checks: recipeChecks,
   });
 }
@@ -786,6 +826,7 @@ function showEntry(next, focus = true) {
   const context = navigationContext.get(entry.key);
   recipeQuery = context?.query ?? recipeQuery;
   recipeFilter = context?.filter ?? recipeFilter;
+  recipeAllergen = context?.allergen ?? recipeAllergen;
   recipeChecks = context?.checks ?? new Set();
   if (route.view === "cook") {
     loadCookSession(route.id);
@@ -1306,8 +1347,15 @@ function render() {
         recipeQuery = event.target.value;
         filterRecipes(recipeFilter);
       };
+      const allergen = app.querySelector("#recipeAllergen");
+      allergen.onchange = () => {
+        recipeAllergen = allergen.value;
+        filterRecipes(recipeFilter);
+      };
       app.querySelector("#recipeReset").onclick = () => {
         recipeQuery = "";
+        recipeAllergen = "";
+        allergen.value = "";
         const search = app.querySelector("#recipeSearch");
         search.value = "";
         filterRecipes("all");

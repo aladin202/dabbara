@@ -1165,10 +1165,21 @@ async function verifyBasket(browser, url) {
     await second.clock.setFixedTime(stamp);
     await second.goto(first.url());
     await second.getByRole("button", { name: "Valider les achats" }).waitFor();
+    const stale = await context.newPage();
+    await stale.addInitScript(() => { globalThis.BroadcastChannel = undefined; });
+    await stale.clock.setFixedTime(stamp);
+    await stale.goto(first.url());
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).waitFor();
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    await stale.locator("#basket-status").filter({ hasText: "Brouillon enregistré" }).waitFor();
+    assert.equal(await stale.evaluate((scope) => Journal.draft(scope).revision, setup.scope), saved.revision);
     await Promise.all([first, second].map((page) =>
       page.getByRole("button", { name: "Valider les achats" }).click()));
     await Promise.all([first, second].map((page) =>
       page.locator("#basket-status").filter({ hasText: "Achats enregistrés" }).waitFor()));
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    await stale.locator("#basket-status").filter({ hasText: "Le brouillon a changé" }).waitFor();
+    await stale.close();
     await first.waitForFunction(({ scope }) => Journal.draft(scope) === null, setup);
     await first.evaluate(() => Journal.refresh());
     const result = await first.evaluate(() => {

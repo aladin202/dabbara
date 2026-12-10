@@ -502,8 +502,37 @@ const recipeSearchIndex = new Map(R.map((recipe) => {
     return [item.name, item.translation];
   });
   const names = normalizeRecipeSearch([title, soupAlias, recipeSearchAliases[recipe.id]].join(" "));
-  return [recipe.id, { names, text: normalizeRecipeSearch([names, ...ingredients].join(" ")) }];
+  const text = normalizeRecipeSearch([names, ...ingredients].join(" "));
+  return [recipe.id, { names, text, terms: [...new Set(text.split(" "))] }];
 }));
+
+function matchesRecipeTypo(word, term) {
+  if (word.length < 5 || term.length < 5 || Math.abs(word.length - term.length) > 1) return false;
+  const script = /^(?:[a-z]+|\p{Script=Arabic}+)$/u;
+  if (!script.test(word) || !script.test(term) || /^[a-z]+$/.test(word) !== /^[a-z]+$/.test(term)) return false;
+  let start = 0;
+  while (start < word.length && word[start] === term[start]) start++;
+  if (word.length > term.length) return word.slice(start + 1) === term.slice(start);
+  if (word.length < term.length) return word.slice(start) === term.slice(start + 1);
+  return word.slice(start + 1) === term.slice(start + 1) ||
+    (word[start] === term[start + 1] && word[start + 1] === term[start] &&
+      word.slice(start + 2) === term.slice(start + 2));
+}
+
+function recipeSearchScore(words, { names, text, terms }) {
+  let titleMatches = 0;
+  let missingWord;
+  for (const word of words) {
+    if (names.includes(word)) titleMatches++;
+    else if (!text.includes(word)) {
+      if (missingWord || !terms.some((term) => matchesRecipeTypo(word, term))) return -Infinity;
+      missingWord = word;
+    }
+  }
+  if (!missingWord) return titleMatches;
+  const titleTypo = names.split(" ").some((term) => matchesRecipeTypo(missingWord, term));
+  return titleMatches + Number(titleTypo) - words.length - 1;
+}
 
 function filterRecipes(category) {
   recipeFilter = category;
@@ -520,18 +549,12 @@ function filterRecipes(category) {
   ];
   app.querySelector("#recipeGrid").innerHTML =
     recipes
-      .filter(
-        (r) =>
-          (category === "all" ||
-            r.category === category) &&
-          words.every((word) => recipeSearchIndex.get(r.id).text.includes(word)),
-      )
-      .sort((a, b) => {
-        const score = (recipe) => words.filter((word) => recipeSearchIndex.get(recipe.id).names.includes(word)).length;
-        return score(b) - score(a);
-      })
+      .filter((recipe) => category === "all" || recipe.category === category)
+      .map((recipe) => ({ recipe, score: recipeSearchScore(words, recipeSearchIndex.get(recipe.id)) }))
+      .filter(({ score }) => Number.isFinite(score))
+      .sort((a, b) => b.score - a.score)
       .map(
-        (r) =>
+        ({ recipe: r }) =>
           '<button class="gallery-card" data-open-recipe onclick="recipe(' +
           r.id +
           ')">' +

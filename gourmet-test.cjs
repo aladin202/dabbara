@@ -1313,6 +1313,8 @@ async function verifyRecipePhotos(browser, url) {
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
     const checks = [
+      [2, 7, "mustard"], [5, 16, "lemon"], [5, 30, "oil"],
+      [6, 1, "yogurt"], [6, 21, "yogurt"], [10, 12, "yogurt"],
       [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],
       [6, 17, "oil"], [7, 7, "oil"], [10, 10, "oil"],
       [15, 2, "frozen-veg"], [15, 3, "eggs"], [15, 4, "garlic"], [15, 5, "oil"],

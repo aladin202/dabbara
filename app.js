@@ -53,10 +53,7 @@ function metrics(id, metadata = "") {
   const protein = nutrition?.proteinG;
   const basis = nutrition?.basis === "recette" ? " / recette" : "";
   const badges = [
-    !minutes || new RegExp(
-      "(?<![0-9])" + minutes + "\\s*(?:دقيقة|دقايق|دقائق|min)",
-      "i",
-    ).test(metadata)
+    !minutes || /[0-9٠-٩]\s*(?:دقيقة|دقايق|دقائق|min)/i.test(metadata)
       ? ""
       : icon("time") + minutes + " min",
     !Number.isFinite(calories) || /(?:kcal|كالوري)/i.test(metadata) ? "" : "≈ " + calories + " kcal" + basis,

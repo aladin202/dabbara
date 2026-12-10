@@ -1334,6 +1334,27 @@ async function verifyRecipeSearch(browser, url) {
     assert.equal(await search.inputValue(), "");
     assert.equal(await page.locator('[data-cat="all"]').getAttribute("aria-pressed"), "true");
     assert.equal(await cards.count(), 37);
+    const allergens = page.locator("#recipeAllergen");
+    await allergens.selectOption("celery");
+    assert.deepEqual(await ids(), [1]);
+    await allergens.selectOption("hazelnut");
+    assert.deepEqual(await ids(), [8]);
+    await page.locator('[data-cat="fish"]').click();
+    await allergens.selectOption("crustaceans");
+    assert.deepEqual(await ids(), [4]);
+    await allergens.selectOption("fish");
+    assert(!(await ids()).includes(4));
+    await page.locator('[data-cat="breakfast"]').click();
+    await allergens.selectOption("egg");
+    assert((await ids()).includes(37));
+    await cards.filter({ hasText: "Toast بالجبن" }).click();
+    await page.getByText("Option documentée : Œuf.").waitFor();
+    await page.getByText("Allergènes documentés : Lait.").waitFor();
+    await page.goBack();
+    assert.equal(await allergens.inputValue(), "egg");
+    await page.locator("#recipeReset").click();
+    assert.equal(await allergens.inputValue(), "");
+    assert.equal(await cards.count(), 37);
     console.log("Recipe search: bilingual soup aliases, ranking, category and reset passed");
   } finally {
     await context.close();

@@ -476,7 +476,18 @@ function recipeScreen(id) {
   focusScreen();
 }
 
-const recipeCategories = { all: ["الكل", "grid"], ...catalog.categories };
+const recipeCategories = {
+  all: ["الكل", "grid"],
+  ...catalog.categories,
+  fish: ["سمك وغلال البحر", "fish"],
+  soups: ["شربات", "steam"],
+  desserts: ["حلويات", "grid"],
+};
+const additionalRecipeCategories = {
+  soups: [9, 26],
+  desserts: [8],
+  fish: [4, 19, 20, 25, 28, 30, 35],
+};
 let recipeFilter = "all";
 let recipeQuery = "";
 
@@ -549,7 +560,8 @@ function filterRecipes(category) {
   ];
   app.querySelector("#recipeGrid").innerHTML =
     recipes
-      .filter((recipe) => category === "all" || recipe.category === category)
+      .filter((recipe) => category === "all" || recipe.category === category ||
+        additionalRecipeCategories[category]?.includes(recipe.id))
       .map((recipe) => ({ recipe, score: recipeSearchScore(words, recipeSearchIndex.get(recipe.id)) }))
       .filter(({ score }) => Number.isFinite(score))
       .sort((a, b) => b.score - a.score)

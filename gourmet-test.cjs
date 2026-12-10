@@ -1314,6 +1314,22 @@ async function verifyRecipeSearch(browser, url) {
     await page.locator('[data-cat="' + category + '"]').click();
     await search.fill("soupe champ");
     assert.deepEqual(await ids(), [9]);
+    await search.clear();
+    for (const [category, expected] of [
+      ["soups", [9, 26]],
+      ["desserts", [8]],
+      ["fish", [4, 19, 20, 25, 28, 30, 35]],
+    ]) {
+      await page.locator('[data-cat="' + category + '"]').click();
+      assert.deepEqual((await ids()).sort((a, b) => a - b), expected, category);
+    }
+    await page.locator('[data-cat="breakfast"]').click();
+    assert((await ids()).includes(28));
+    await page.locator('[data-cat="soups"]').click();
+    await search.fill("lentiles");
+    const filteredSoups = await ids();
+    assert.equal(filteredSoups[0], 26);
+    assert(filteredSoups.every((id) => id === 9 || id === 26));
     await page.locator("#recipeReset").click();
     assert.equal(await search.inputValue(), "");
     assert.equal(await page.locator('[data-cat="all"]').getAttribute("aria-pressed"), "true");

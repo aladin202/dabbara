@@ -1165,10 +1165,21 @@ async function verifyBasket(browser, url) {
     await second.clock.setFixedTime(stamp);
     await second.goto(first.url());
     await second.getByRole("button", { name: "Valider les achats" }).waitFor();
+    const stale = await context.newPage();
+    await stale.addInitScript(() => { globalThis.BroadcastChannel = undefined; });
+    await stale.clock.setFixedTime(stamp);
+    await stale.goto(first.url());
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).waitFor();
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    await stale.locator("#basket-status").filter({ hasText: "Brouillon enregistré" }).waitFor();
+    assert.equal(await stale.evaluate((scope) => Journal.draft(scope).revision, setup.scope), saved.revision);
     await Promise.all([first, second].map((page) =>
       page.getByRole("button", { name: "Valider les achats" }).click()));
     await Promise.all([first, second].map((page) =>
       page.locator("#basket-status").filter({ hasText: "Achats enregistrés" }).waitFor()));
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    await stale.locator("#basket-status").filter({ hasText: "Le brouillon a changé" }).waitFor();
+    await stale.close();
     await first.waitForFunction(({ scope }) => Journal.draft(scope) === null, setup);
     await first.evaluate(() => Journal.refresh());
     const result = await first.evaluate(() => {
@@ -1312,6 +1323,11 @@ async function verifyRecipePhotos(browser, url) {
     const page = await context.newPage();
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
+    assert.equal(await page.evaluate(() => get(33).duration.max), 10);
+    assert.match(await page.evaluate(() => metrics(33)), /10 min/);
+    await page.goto(url + "/#recettes/recipe/33");
+    await page.locator(".recipe-body").getByText(/10 دقايق/).first().waitFor();
+    assert.doesNotMatch(await page.locator(".recipe-detail").innerText(), /15 min/);
     const checks = [
       [2, 7, "mustard"], [5, 16, "lemon"], [5, 30, "oil"],
       [6, 1, "yogurt"], [6, 21, "yogurt"], [10, 12, "yogurt"],

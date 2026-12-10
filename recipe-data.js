@@ -4292,9 +4292,9 @@ const RECIPE_DATA = {
         "unit": "personne"
       },
       "duration": {
-        "min": 15,
-        "max": 15,
-        "basis": "estimation historique affichée"
+        "min": 10,
+        "max": 10,
+        "basis": "durée indiquée dans la fiche validée"
       },
       "nutrition": {
         "kcal": 450,

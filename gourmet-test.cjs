@@ -1483,6 +1483,16 @@ async function verifyRecipePhotos(browser, url) {
       assert(await first.isChecked());
     }
     await page.goto(url + "/#recettes/recipe/12");
+    for (const [id, row, label] of [
+      [1, "i4", "مغرفة صغيرة فلفل أكحل"],
+      [13, "i13", "ربع مغرفة صغيرة فلفل أكحل"],
+    ]) {
+      await page.goto(url + "/#recettes/recipe/" + id);
+      const tile = page.locator('.ingredient:has(input[data-recipe-check="' + id + ':' + row + '"])');
+      assert.equal(await tile.locator("bdi").textContent(), label);
+      assert.equal(await tile.locator("img").getAttribute("src"), "assets/black-pepper.webp");
+    }
+    await page.goto(url + "/#recettes/recipe/12");
     const reordered = await page.evaluate(() => {
       const blocks = structuredClone(get(12).detail);
       const rows = blocks.find((block) => block.ingredients?.some((row) => row.visual === "paste")).ingredients;

@@ -1504,6 +1504,10 @@ async function verifyRecipePhotos(browser, url) {
       const tile = page.locator('.ingredient:has(input[data-recipe-check="' + id + ':' + row + '"])');
       assert.equal(await tile.locator("bdi").textContent(), label);
       assert.equal(await tile.locator("img").getAttribute("src"), "assets/black-pepper.webp");
+      await page.locator(".cook-launch").click();
+      await page.reload();
+      const guideIngredient = page.locator(".cook-ingredients li").filter({ hasText: "فلفل أكحل" });
+      assert.deepEqual(await guideIngredient.allTextContents(), [label]);
     }
     await page.goto(url + "/#recettes/recipe/12");
     const reordered = await page.evaluate(() => {

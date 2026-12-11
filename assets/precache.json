@@ -46,9 +46,12 @@
   "./assets/dish-9.webp",
   "./assets/eggs.webp",
   "./assets/fresh-cheese.webp",
+  "./assets/fresh-parsley.webp",
   "./assets/fried-chicken.webp",
   "./assets/frozen-veg.webp",
   "./assets/garlic.webp",
+  "./assets/green-beans.webp",
+  "./assets/ground-turmeric.webp",
   "./assets/lemon.webp",
   "./assets/lentil-soup.webp",
   "./assets/lentils.webp",
@@ -67,10 +70,12 @@
   "./assets/shawarma.webp",
   "./assets/shrimp-pasta.webp",
   "./assets/steak.webp",
+  "./assets/table-salt.webp",
   "./assets/tomato-paste.webp",
   "./assets/tomato.webp",
   "./assets/tortilla.webp",
   "./assets/tuna.webp",
   "./assets/turkey.webp",
-  "./assets/yogurt.webp"
+  "./assets/yogurt.webp",
+  "./assets/zucchini.webp"
 ]

@@ -499,7 +499,7 @@ const RECIPE_DATA = {
         {"note":"الكمية: 4 أشخاص | دجاج: 1 كغ | ترقاد: 4–12 ساعات"},
         {"heading":"خلطة التوابل"},
         {"ingredients": [
-          {"id":"i1","label":"ملح 2 مغارف صغار"},
+          {"id":"i1","label":"ملح 2 مغارف صغار","visual":"tableSalt"},
           {"id":"i2","label":"ثوم مرحي 2","visual":"garlic"},
           {"id":"i3","label":"فلفل أحمر حلو مدخّن 2"},
           {"id":"i4","label":"فلفل أكحل 1","visual":"blackPepper"},
@@ -679,10 +679,10 @@ const RECIPE_DATA = {
           {"id":"i16","label":"مغرفة صغيرة فلفل أحمر حلو"},
           {"id":"i17","label":"نصف مغرفة صغيرة أوريغانو"},
           {"id":"i18","label":"نصف مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
-          {"id":"i19","label":"ملح حسب الذوق"},
+          {"id":"i19","label":"ملح حسب الذوق","visual":"tableSalt"},
           {"id":"i20","label":"40 غ جبن شبيه بالبارميزان بمنفحة نباتية/ميكروبية","visual":"cheese"},
           {"id":"i21","label":"أو بارميزان موثوق حلال"},
-          {"id":"i22","label":"معدنوس أخضر مقصوص"}
+          {"id":"i22","label":"معدنوس أخضر مقصوص","visual":"freshParsley"}
         ]},
         {"heading":"طريقة التحضير"},
         {"step":{"id":"s1","label":"قص البصلة شرائح رقيقة وقلّيها في شوية زبدة على نار متوسطة حتى تولّي ذهبية ومكرملة، وبعد نحّيها."}},
@@ -836,13 +836,13 @@ const RECIPE_DATA = {
         {"ingredients": [
           {"id":"i1","label":"800غ صدر دجاج حلال","visual":"chicken"},
           {"id":"i2","label":"800غ بطاطا","visual":"potato"},
-          {"id":"i3","label":"600غ لوبيا خضرا (haricots verts)"},
+          {"id":"i3","label":"600غ لوبيا خضرا (haricots verts)","visual":"greenBeans"},
           {"id":"i4","label":"200مل crème légère 12%","visual":"cream"},
           {"id":"i5","label":"100غ fromage ail et fines herbes خفيف"},
           {"id":"i6","label":"15غ زبدة","visual":"butter"},
           {"id":"i7","label":"10غ زيت زيتونة","visual":"oil"},
           {"id":"i8","label":"4 سنون ثوم","visual":"garlic"},
-          {"id":"i9","label":"2 مغارف كبار معدنوس طازج"},
+          {"id":"i9","label":"2 مغارف كبار معدنوس طازج","visual":"freshParsley"},
           {"id":"i10","label":"2 مغارف صغار ثوم بودرة"},
           {"id":"i11","label":"2 مغارف صغار بصل بودرة"},
           {"id":"i12","label":"2 مغارف صغار بابريكا"},
@@ -1186,7 +1186,7 @@ const RECIPE_DATA = {
         {"heading":"المقادير"},
         {"ingredients": [
           {"id":"i1","label":"800غ–1كغ دجاج حلال منزوع العظم. خليط سائل: 240مل لبن طبيعي"},
-          {"id":"i2","label":"ملعقة صغيرة ملح"},
+          {"id":"i2","label":"ملعقة صغيرة ملح","visual":"tableSalt"},
           {"id":"i3","label":"ملعقة كبيرة ثوم بودرة"},
           {"id":"i4","label":"ملعقة كبيرة بابريكا"},
           {"id":"i5","label":"ملعقة كبيرة معدنوس ناشف"},
@@ -1348,10 +1348,10 @@ const RECIPE_DATA = {
           {"id":"i5","label":"4 سنون ثوم مرحي","visual":"garlic"},
           {"id":"i6","label":"2 مغارف صغار بابريكا"},
           {"id":"i7","label":"2 مغارف صغار كمّون"},
-          {"id":"i8","label":"مغرفة صغيرة كركم"},
+          {"id":"i8","label":"مغرفة صغيرة كركم","visual":"groundTurmeric"},
           {"id":"i9","label":"مغرفة صغيرة كزبرة ناشفة مرحية"},
           {"id":"i10","label":"نصف مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
-          {"id":"i11","label":"مغرفة ونصف صغيرة ملح"},
+          {"id":"i11","label":"مغرفة ونصف صغيرة ملح","visual":"tableSalt"},
           {"id":"i12","label":"ربع مغرفة صغيرة فلفل أحمر حار (اختياري)."},
           {"id":"i13","label":"للتركيب: 2 بصلات كبار","visual":"onion"},
           {"id":"i14","label":"سيخ معدني ثابت ومناسب للفرن أو أسياخ مناسبة وآمنة"},
@@ -1360,13 +1360,13 @@ const RECIPE_DATA = {
           {"id":"i17","label":"20مل عصير قارص","visual":"lemon"},
           {"id":"i18","label":"10مل زيت زيتونة","visual":"oil"},
           {"id":"i19","label":"نصف مغرفة صغيرة سماق (اختياري)"},
-          {"id":"i20","label":"ربع مغرفة صغيرة ملح"},
+          {"id":"i20","label":"ربع مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i21","label":"معدنوس."},
           {"id":"i22","label":"الصوص الأبيض: 200غ ياوورت يوناني طبيعي","visual":"yogurt"},
           {"id":"i23","label":"60غ مايونيز"},
           {"id":"i24","label":"2 سنون ثوم مرحي","visual":"garlic"},
           {"id":"i25","label":"15مل عصير قارص","visual":"lemon"},
-          {"id":"i26","label":"ربع مغرفة صغيرة ملح"},
+          {"id":"i26","label":"ربع مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i27","label":"فلفل أكحل","visual":"blackPepper"},
           {"id":"i28","label":"10–20مل ماء عند الحاجة."}
         ]},
@@ -1549,7 +1549,7 @@ const RECIPE_DATA = {
         {"heading":"المقادير — الدجاج وصوص العسل والثوم"},
         {"ingredients": [
           {"id":"i1","label":"800غ صدر دجاج حلال","visual":"chicken"},
-          {"id":"i2","label":"1.5 مغرفة صغيرة ملح"},
+          {"id":"i2","label":"1.5 مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i3","label":"مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
           {"id":"i4","label":"مغرفة صغيرة فلفل أحمر حار مجروش (اختياري)"},
           {"id":"i5","label":"1.5 مغرفة صغيرة ثوم بودرة"},
@@ -1559,7 +1559,7 @@ const RECIPE_DATA = {
           {"id":"i9","label":"30غ زبدة خفيفة","visual":"butter"},
           {"id":"i10","label":"2 مغارف صغار ثوم مرحي","visual":"garlic"},
           {"id":"i11","label":"30غ عسل"},
-          {"id":"i12","label":"معدنوس أخضر مقصوص."}
+          {"id":"i12","label":"معدنوس أخضر مقصوص.","visual":"freshParsley"}
         ]},
         {"heading":"المقادير — المقرونة وصوص الجبن"},
         {"ingredients": [
@@ -1568,7 +1568,7 @@ const RECIPE_DATA = {
           {"id":"i15","label":"300مل حليب منزوع الدسم"},
           {"id":"i16","label":"160غ fromage à tartiner خفيف طبيعي","visual":"freshCheese"},
           {"id":"i17","label":"100غ شيدار خفيف مبشور بمكونات ومنفحة مناسبة للحلال","visual":"cheese"},
-          {"id":"i18","label":"مغرفة صغيرة ملح مبدئيًا (عدّل حسب ملوحة الجبن)"},
+          {"id":"i18","label":"مغرفة صغيرة ملح مبدئيًا (عدّل حسب ملوحة الجبن)","visual":"tableSalt"},
           {"id":"i19","label":"نصف مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
           {"id":"i20","label":"مغرفة صغيرة بابريكا مدخنة"},
           {"id":"i21","label":"نصف مغرفة صغيرة جوزة الطيب (الأفضل تبدأ بربع مغرفة)"},
@@ -1909,7 +1909,7 @@ const RECIPE_DATA = {
           {"id":"i2","label":"80غ عدس أحمر ناشف (lentilles corail)","visual":"lentil"},
           {"id":"i3","label":"2 جزر متوسطين","visual":"carrot"},
           {"id":"i4","label":"بطاطا صغيرة (حوالي 120غ)","visual":"potato"},
-          {"id":"i5","label":"courgette صغيرة (حوالي 150–180غ)"},
+          {"id":"i5","label":"courgette صغيرة (حوالي 150–180غ)","visual":"zucchini"},
           {"id":"i6","label":"بصلة صغيرة","visual":"onion"},
           {"id":"i7","label":"سن ثوم","visual":"garlic"},
           {"id":"i8","label":"800مل مرق خضرة حلال (أو ماء مع bouillon خضرة حلال)"},
@@ -2091,7 +2091,7 @@ const RECIPE_DATA = {
         {"heading":"المقادير — الدجاج"},
         {"ingredients": [
           {"id":"i1","label":"800غ أفخاذ دجاج حلال من غير عظم ولا جلد","visual":"chicken"},
-          {"id":"i2","label":"1.5 مغرفة صغيرة ملح"},
+          {"id":"i2","label":"1.5 مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i3","label":"2.5 مغارف صغار ثوم بودرة"},
           {"id":"i4","label":"2 مغارف صغار بصل بودرة"},
           {"id":"i5","label":"2.5 مغارف صغار origan"},
@@ -2422,7 +2422,7 @@ const RECIPE_DATA = {
         ]},
         {"heading":"التوابل"},
         {"ingredients": [
-          {"id":"i10","label":"نصف مغرفة صغيرة ملح"},
+          {"id":"i10","label":"نصف مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i11","label":"نصف فلفل أكحل","visual":"blackPepper"},
           {"id":"i12","label":"نصف Paprika"},
           {"id":"i13","label":"نصف ثوم مرحي","visual":"garlic"},
@@ -2602,7 +2602,7 @@ const RECIPE_DATA = {
         ]},
         {"heading":"التوابل"},
         {"ingredients": [
-          {"id":"i10","label":"نصف مغرفة صغيرة ملح"},
+          {"id":"i10","label":"نصف مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i11","label":"نصف فلفل أكحل","visual":"blackPepper"},
           {"id":"i12","label":"نصف Paprika"},
           {"id":"i13","label":"مغرفة صغيرة Origan"},
@@ -2781,11 +2781,11 @@ const RECIPE_DATA = {
         {"heading":"التوابل"},
         {"ingredients": [
           {"id":"i9","label":"2 مغارف صغار Curry en poudre"},
-          {"id":"i10","label":"نصف مغرفة صغيرة كركم"},
+          {"id":"i10","label":"نصف مغرفة صغيرة كركم","visual":"groundTurmeric"},
           {"id":"i11","label":"نصف Paprika"},
           {"id":"i12","label":"نصف ثوم مرحي","visual":"garlic"},
           {"id":"i13","label":"ربع فلفل أكحل","visual":"blackPepper"},
-          {"id":"i14","label":"ثلاثة أرباع مغرفة صغيرة ملح. المغرفة الصغيرة = 5مل."}
+          {"id":"i14","label":"ثلاثة أرباع مغرفة صغيرة ملح. المغرفة الصغيرة = 5مل.","visual":"tableSalt"}
         ]},
         {"heading":"طريقة التحضير"},
         {"step":{"id":"s1","label":"قصّ الدجاج مكعبات 2–3 صم والبصل والثوم رقيق. تبّل الدجاج بمغرفة صغيرة كاري والبابريكا والثوم المرحي والفلفل الأكحل وربع مغرفة صغيرة ملح."}},
@@ -4289,7 +4289,7 @@ const RECIPE_DATA = {
           {"id":"i6","label":"150غ طماطم","visual":"tomato"},
           {"id":"i7","label":"15مل زيت زيتونة","visual":"oil"},
           {"id":"i8","label":"15مل قارص","visual":"lemon"},
-          {"id":"i9","label":"نصف مغرفة صغيرة ملح"},
+          {"id":"i9","label":"نصف مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i10","label":"ربع فلفل أكحل.","visual":"blackPepper"}
         ]},
         {"heading":"طريقة التحضير"},

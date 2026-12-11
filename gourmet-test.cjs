@@ -1378,6 +1378,7 @@ async function verifyRecipePhotos(browser, url) {
     await page.locator(".recipe-body").getByText(/10 دقايق/).first().waitFor();
     assert.doesNotMatch(await page.locator(".recipe-detail").innerText(), /15 min/);
     const checks = [
+      [7, 15, "fresh-cheese"], [8, 3, "oil"],
       [2, 7, "mustard"], [5, 16, "lemon"], [5, 30, "oil"],
       [6, 1, "yogurt"], [6, 21, "yogurt"], [10, 12, "yogurt"],
       [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],

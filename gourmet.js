@@ -20,6 +20,11 @@ function icon(name) {
 }
 
 const ingredientPhotos = {
+  greenBeans: "green-beans",
+  zucchini: "zucchini",
+  freshParsley: "fresh-parsley",
+  groundTurmeric: "ground-turmeric",
+  tableSalt: "table-salt",
   butter: "butter",
   freshCheese: "fresh-cheese",
   yogurt: "yogurt",

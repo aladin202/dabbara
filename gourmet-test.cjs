@@ -1395,6 +1395,22 @@ async function verifyRecipePhotos(browser, url) {
       [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
+    const newVisualRows = [
+      [3, "i3", "green-beans"], [9, "i5", "zucchini"],
+      [2, "i22", "fresh-parsley"], [3, "i9", "fresh-parsley"], [7, "i12", "fresh-parsley"],
+      [6, "i8", "ground-turmeric"], [13, "i10", "ground-turmeric"],
+      [1, "i1", "table-salt"], [2, "i19", "table-salt"], [5, "i2", "table-salt"],
+      [6, "i11", "table-salt"], [6, "i20", "table-salt"], [6, "i26", "table-salt"],
+      [7, "i2", "table-salt"], [7, "i18", "table-salt"], [10, "i2", "table-salt"],
+      [11, "i10", "table-salt"], [12, "i10", "table-salt"], [13, "i14", "table-salt"],
+      [25, "i9", "table-salt"],
+    ];
+    for (const [id, row, asset] of newVisualRows) {
+      const position = await page.evaluate(([id, row]) =>
+        get(id).detail.flatMap((block) => block.ingredients ?? []).findIndex((item) => item.id === row), [id, row]);
+      assert(position >= 0, row);
+      checks.push([id, position, asset]);
+    }
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));

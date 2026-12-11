@@ -1393,6 +1393,39 @@ async function verifyRecipePhotos(browser, url) {
     await page.reload();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
+    const catalogErrors = await page.evaluate(async () => {
+      const release = await fetch("./release-files.json").then((response) => response.json());
+      const errors = [];
+      function blocks(html) {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        return [...template.content.querySelectorAll("h3, p, label")].map((element) =>
+          [element.tagName, element.className, element.textContent]);
+      }
+      for (const recipe of R) {
+        if (!recipe.detail) {
+          errors.push([recipe.id, "détails structurés absents"]);
+          continue;
+        }
+        const ids = new Set();
+        for (const block of recipe.detail) {
+          for (const row of block.ingredients ?? (block.step ? [block.step] : [])) {
+            if (!row.id || ids.has(row.id)) errors.push([recipe.id, "identifiant de ligne", row.id]);
+            ids.add(row.id);
+            if (row.visual && (!Object.hasOwn(ingredientPhotos, row.visual) ||
+                !Object.hasOwn(release, "./assets/" + ingredientPhotos[row.visual] + ".webp"))) {
+              errors.push([recipe.id, "visuel manquant dans le cache", row.visual]);
+            }
+          }
+        }
+        if (JSON.stringify(blocks(recipeDetail(recipe.detail, recipe.id))) !==
+            JSON.stringify(blocks(recipeBody(recipe.body, recipe.id)))) {
+          errors.push([recipe.id, "écart entre la source et les blocs rendus"]);
+        }
+      }
+      return errors;
+    });
+    assert.deepEqual(catalogErrors, []);
     for (const [id, position, asset] of checks) {
       await page.goto(url + "/#recettes/recipe/" + id);
       const row = page.locator(".recipe-check.ingredient").nth(position);

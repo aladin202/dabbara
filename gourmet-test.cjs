@@ -21,6 +21,7 @@ const types = {
   ".webp": "image/webp",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
 };
 
 async function startServer(root) {
@@ -1396,6 +1397,10 @@ async function verifyRecipePhotos(browser, url) {
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     const newVisualRows = [
+      [1, "i18", "all-purpose-flour"], [8, "i1", "all-purpose-flour"], [8, "i5", "cocoa-powder"],
+      [1, "i7", "dried-oregano"], [10, "i5", "dried-oregano"],
+      [3, "i11", "onion-powder"], [7, "i6", "onion-powder"],
+      [10, "i4", "onion-powder"], [10, "i20", "onion-powder"],
       [3, "i3", "green-beans"], [9, "i5", "zucchini"],
       [2, "i22", "fresh-parsley"], [3, "i9", "fresh-parsley"], [7, "i12", "fresh-parsley"],
       [6, "i8", "ground-turmeric"], [13, "i10", "ground-turmeric"],
@@ -1416,6 +1421,9 @@ async function verifyRecipePhotos(browser, url) {
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
     const catalogErrors = await page.evaluate(async () => {
+      const creditsResponse = await fetch("./assets/credits-visuels-10-b.txt");
+      const credits = await creditsResponse.text();
+      if (!creditsResponse.ok || !credits.includes("creativecommons.org")) return ["crédits indisponibles hors ligne"];
       const release = await fetch("./release-files.json").then((response) => response.json());
       const errors = [];
       function blocks(html) {

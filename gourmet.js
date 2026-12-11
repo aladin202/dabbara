@@ -20,6 +20,10 @@ function icon(name) {
 }
 
 const ingredientPhotos = {
+  allPurposeFlour: "all-purpose-flour",
+  cocoaPowder: "cocoa-powder",
+  driedOregano: "dried-oregano",
+  onionPowder: "onion-powder",
   greenBeans: "green-beans",
   zucchini: "zucchini",
   freshParsley: "fresh-parsley",

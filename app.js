@@ -1320,6 +1320,7 @@ function setupBackup() {
 function profile(w) {
   return (
     '<section class="profile-screen" dir="ltr" lang="fr"><h1>Mon espace</h1>' +
+    '<p><a href="assets/credits-visuels-10-b.txt" target="_blank" rel="noopener">Crédits des visuels</a></p>' +
     '<small class="profile-period">Semaine du <time datetime="' +
     key(w) +
     '">' +

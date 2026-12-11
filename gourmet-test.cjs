@@ -1404,7 +1404,22 @@ async function verifyRecipePhotos(browser, url) {
         return image.naturalWidth > 0;
       }));
     }
-    assert.equal(await page.evaluate(() => ingredientPhoto(12, 3, "25 g de concentré de tomate")), "tomato-paste");
+    await page.goto(url + "/#recettes/recipe/12");
+    const reordered = await page.evaluate(() => {
+      const source = get(12).body;
+      const original = [...document.querySelectorAll(".recipe-check.ingredient")];
+      const canned = original[2].querySelector("bdi").textContent;
+      const paste = original[3].querySelector("bdi").textContent;
+      recipeChecks.add(original[3].querySelector("input").dataset.recipeCheck);
+      const changed = source.replace(canned, "__swap__").replace(paste, canned)
+        .replace("__swap__", "Ingrédient de test؛ " + paste);
+      const template = document.createElement("template");
+      template.innerHTML = recipeBody(changed, 12);
+      return [...template.content.querySelectorAll(".recipe-check.ingredient")]
+        .filter((tile) => [canned, paste].includes(tile.querySelector("bdi").textContent))
+        .map((tile) => [tile.querySelector("img").getAttribute("src"), tile.querySelector("input").checked]);
+    });
+    assert.deepEqual(reordered, [["assets/tomato-paste.webp", true], ["assets/canned-tomato.webp", false]]);
     await page.goto(url + "/#recettes/recipe/15");
     const tiles = page.locator(".recipe-check.ingredient");
     await tiles.nth(2).waitFor();

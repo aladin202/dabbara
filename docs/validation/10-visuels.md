@@ -18,3 +18,7 @@ Les originaux ont été vérifiés par empreinte, redimensionnés à 320 px au p
 | `assets/table-salt.webp` | [Schüttkegel aus 100 g Kochsalz.jpg](https://commons.wikimedia.org/wiki/File:Sch%C3%BCttkegel_aus_100_g_Kochsalz.jpg) | Rhetos | CC0 |
 
 Les cinq fichiers WebP de 240 × 240 px proviennent de [l’archive vérifiée de Nimo](https://github.com/aladin202/dabbara/issues/10#issuecomment-7619163451), de SHA-256 `66e842ea356b6538ae6d02e98e8f347a7ed10c441ff27c4228bb13333b3cc542`.
+
+## Farine, cacao, origan sec et oignon en poudre
+
+Les crédits et licences des quatre WebP dérivés figurent dans [les crédits distribués avec l’application](../../assets/credits-visuels-10-b.txt), accessibles depuis Mon espace et disponibles hors ligne. L’archive d’origine [fournie dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7623605497) a été vérifiée par SHA-256 `3b72fda87f6965c412ea94570aae3f08fe0616957dc2e84c7160443a849a7eea`. L’origan sec est associé aux deux lignes des mélanges d’épices secs (fiches 1 et 10). Les fiches 2, 12 et 34 gardent leur pictogramme lorsque la forme n’est pas précisée.

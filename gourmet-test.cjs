@@ -1397,6 +1397,19 @@ async function verifyRecipePhotos(browser, url) {
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     const newVisualRows = [
+      [3, "i13", "dried-parsley"],
+      [5, "i5", "dried-parsley"],
+      [10, "i6", "dried-parsley"],
+      [11, "i14", "dried-parsley"],
+      [2, "i6", "mayonnaise"],
+      [6, "i23", "mayonnaise"],
+      [10, "i14", "mayonnaise"],
+      [24, "i6", "mayonnaise"],
+      [4, "i6", "harissa"],
+      [5, "i13", "harissa"],
+      [10, "i17", "harissa"],
+      [8, "i8", "hazelnuts"],
+      [8, "i6", "chocolate-chips"],
       [1, "i18", "all-purpose-flour"], [8, "i1", "all-purpose-flour"], [8, "i5", "cocoa-powder"],
       [1, "i7", "dried-oregano"], [10, "i5", "dried-oregano"],
       [3, "i11", "onion-powder"], [7, "i6", "onion-powder"],
@@ -1423,7 +1436,7 @@ async function verifyRecipePhotos(browser, url) {
     const catalogErrors = await page.evaluate(async () => {
       const creditsResponse = await fetch("./assets/credits-visuels-10-b.txt");
       const credits = await creditsResponse.text();
-      if (!creditsResponse.ok || !credits.includes("creativecommons.org")) return ["crédits indisponibles hors ligne"];
+      if (!creditsResponse.ok || !credits.includes("Veganbaking.net") || !credits.includes("Jason Terk")) return ["crédits indisponibles hors ligne"];
       const release = await fetch("./release-files.json").then((response) => response.json());
       const errors = [];
       function blocks(html) {

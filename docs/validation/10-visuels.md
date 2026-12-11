@@ -22,3 +22,7 @@ Les cinq fichiers WebP de 240 × 240 px proviennent de [l’archive vérifiée d
 ## Farine, cacao, origan sec et oignon en poudre
 
 Les crédits et licences des quatre WebP dérivés figurent dans [les crédits distribués avec l’application](../../assets/credits-visuels-10-b.txt), accessibles depuis Mon espace et disponibles hors ligne. L’archive d’origine [fournie dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7623605497) a été vérifiée par SHA-256 `3b72fda87f6965c412ea94570aae3f08fe0616957dc2e84c7160443a849a7eea`. L’origan sec est associé aux deux lignes des mélanges d’épices secs (fiches 1 et 10). Les fiches 2, 12 et 34 gardent leur pictogramme lorsque la forme n’est pas précisée.
+
+## Persil sec, mayonnaise, harissa, noisettes et pépites de chocolat
+
+Les crédits distribués avec l’application incluent les cinq ajouts et conservent les attributions précédentes. Les WebP ont été récupérés de [l’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7633788763), vérifiée par SHA-256 `4123073bf41f3347e525adb0db241eb8d75ae37cd68fc4717f67f4e9fd377f64`. Le persil sec garde une référence distincte du persil frais. Les visuels de mayonnaise, de harissa et de chocolat illustrent l’ingrédient sans attester de la composition du produit utilisé.

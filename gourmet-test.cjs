@@ -1371,6 +1371,7 @@ async function verifyRecipePhotos(browser, url) {
     const page = await context.newPage();
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
+    assert.match(await page.evaluate(() => metrics(6)), /45–65 min au four/);
     assert.equal(await page.evaluate(() => get(33).duration.max), 10);
     assert.match(await page.evaluate(() => metrics(33)), /10 min/);
     await page.goto(url + "/#recettes/recipe/33");

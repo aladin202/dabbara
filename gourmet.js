@@ -28,6 +28,8 @@ const ingredientPhotos = {
   lemon: "lemon",
   broccoli: "broccoli",
   pepper: "pepper",
+  blackPepper: "black-pepper",
+  blackPepperCracked: "black-pepper-cracked",
   tuna: "tuna",
   corn: "corn",
   oil: "oil",

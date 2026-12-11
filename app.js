@@ -55,7 +55,9 @@ function metrics(id, metadata = "") {
   const badges = [
     !minutes || /[0-9٠-٩]\s*(?:دقيقة|دقايق|دقائق|min)/i.test(metadata)
       ? ""
-      : icon("time") + minutes + " min",
+      : icon("time") + (duration.basis === "cuisson au four"
+        ? duration.min + "–" + minutes + " min au four"
+        : minutes + " min"),
     !Number.isFinite(calories) || /(?:kcal|كالوري)/i.test(metadata) ? "" : "≈ " + calories + " kcal" + basis,
     !Number.isFinite(protein) || /(?:بروتين|prot[ée]in)/i.test(metadata) ? "" : "≈ " + protein + " g prot." + basis,
   ].filter(Boolean);

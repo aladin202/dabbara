@@ -1380,7 +1380,7 @@ async function verifyRecipePhotos(browser, url) {
     assert.doesNotMatch(await page.locator(".recipe-detail").innerText(), /15 min/);
     const checks = [
       [7, 15, "fresh-cheese"], [8, 3, "oil"],
-      [2, 7, "mustard"], [5, 16, "lemon"], [5, 30, "oil"],
+      [2, 7, "mustard"], [5, 16, "lemon"], [5, 30, null],
       [6, 1, "yogurt"], [6, 21, "yogurt"], [10, 12, "yogurt"],
       [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],
       [6, 17, "oil"], [7, 7, "oil"], [10, 10, "oil"],
@@ -1430,7 +1430,8 @@ async function verifyRecipePhotos(browser, url) {
         const template = document.createElement("template");
         template.innerHTML = html;
         return [...template.content.querySelectorAll("h3, p, label")].map((element) =>
-          [element.tagName, element.className, element.textContent]);
+          [element.tagName, element.hasAttribute("data-detail-kind") ? "recipe-check ingredient" :
+            element.className, element.textContent]);
       }
       for (const recipe of R) {
         if (!recipe.detail) {
@@ -1458,7 +1459,7 @@ async function verifyRecipePhotos(browser, url) {
     assert.deepEqual(catalogErrors, []);
     for (const [id, position, asset] of checks) {
       await page.goto(url + "/#recettes/recipe/" + id);
-      const row = page.locator(".recipe-check.ingredient").nth(position);
+      const row = page.locator(".ingredient-grid > .recipe-check").nth(position);
       await row.waitFor();
       assert.equal(await row.locator("img").getAttribute("src", { timeout: 2000 }).catch(() => null),
         asset ? "assets/" + asset + ".webp" : null);
@@ -1466,6 +1467,20 @@ async function verifyRecipePhotos(browser, url) {
         await image.decode();
         return image.naturalWidth > 0;
       }));
+    }
+    await page.goto(url + "/#recettes/recipe/12");
+    for (const [id, kind, count] of [[2, "instruction", 3], [5, "instruction", 17], [8, "equipment", 7]]) {
+      await page.goto(url + "/#recettes/recipe/" + id);
+      const rows = page.locator('[data-detail-kind="' + kind + '"]');
+      assert.equal(await rows.count(), count);
+      assert.equal(await rows.locator("img").count(), 0);
+      const first = rows.first().locator("input");
+      const key = await first.getAttribute("data-recipe-check");
+      await first.check();
+      await page.locator(".cook-launch").click();
+      await page.getByRole("button", { name: "Retour à la recette" }).click();
+      assert.equal(await first.getAttribute("data-recipe-check"), key);
+      assert(await first.isChecked());
     }
     await page.goto(url + "/#recettes/recipe/12");
     const reordered = await page.evaluate(() => {

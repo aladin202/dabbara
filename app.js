@@ -455,8 +455,10 @@ function recipeDetail(blocks, recipeId) {
   }
   return blocks.map((block) => {
     if (block.ingredients) {
-      return '<div class="ingredient-grid">' + block.ingredients.map(({ id, label, visual }) =>
-        '<label class="recipe-check ingredient">' + photo(ingredientPhotos[visual]) +
+      return '<div class="ingredient-grid">' + block.ingredients.map(({ id, label, visual, kind }) =>
+        (kind
+          ? '<label class="recipe-check recipe-detail-line" data-detail-kind="' + esc(kind) + '">'
+          : '<label class="recipe-check ingredient">' + photo(ingredientPhotos[visual])) +
         "<bdi>" + esc(label) + "</bdi>" + checkbox(id) + "</label>"
       ).join("") + "</div>";
     }

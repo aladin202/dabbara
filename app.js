@@ -387,7 +387,7 @@ function recipeBody(source, recipeId) {
       if (!value) continue;
       tiles.push(
         '<label class="recipe-check ingredient">' +
-          photo(ingredientPhoto(recipeId, value)) +
+          photo() +
           "<bdi>" +
           esc(value) +
           "</bdi>" +
@@ -445,6 +445,31 @@ function recipeBody(source, recipeId) {
   return parts.join("");
 }
 
+// The IDs are authored with each occurrence. Keep them when editing or moving a row.
+function recipeDetail(blocks, recipeId) {
+  let stepNumber = 0;
+  function checkbox(id) {
+    const key = recipeId + ":" + id;
+    return '<input type="checkbox" data-recipe-check="' + esc(key) + '"' +
+      (recipeChecks.has(key) ? " checked" : "") + ">";
+  }
+  return blocks.map((block) => {
+    if (block.ingredients) {
+      return '<div class="ingredient-grid">' + block.ingredients.map(({ id, label, visual }) =>
+        '<label class="recipe-check ingredient">' + photo(ingredientPhotos[visual]) +
+        "<bdi>" + esc(label) + "</bdi>" + checkbox(id) + "</label>"
+      ).join("") + "</div>";
+    }
+    if (block.step) {
+      return '<label class="step"><span class="step-number">' + ++stepNumber +
+        "</span><span><bdi>" + esc(block.step.label) + "</bdi></span>" +
+        checkbox(block.step.id) + "</label>";
+    }
+    if (block.heading) return "<h3>" + esc(block.heading) + "</h3>";
+    return "<p><bdi>" + esc(block.note) + "</bdi></p>";
+  }).join("");
+}
+
 function recipe(id) {
   navigate({ view: "recipe", id }, 1);
 }
@@ -467,7 +492,7 @@ function recipeScreen(id) {
     metrics(id, r.body.split(/(?:^|\n)(?:المقادير|خلطة التوابل)/, 1)[0]) +
     recipeAllergenDetails(r) +
     '<div class="recipe-body">' +
-    recipeBody(r.body, id) +
+    (r.detail ? recipeDetail(r.detail, id) : recipeBody(r.body, id)) +
     "</div></section>" +
     '<div class="cook-dock"><button class="cook-launch" onclick="startCooking(' +
     id +

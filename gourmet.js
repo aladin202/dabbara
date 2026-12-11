@@ -20,6 +20,11 @@ function icon(name) {
 }
 
 const ingredientPhotos = {
+  driedParsley: "dried-parsley",
+  mayonnaise: "mayonnaise",
+  harissa: "harissa",
+  hazelnuts: "hazelnuts",
+  chocolateChips: "chocolate-chips",
   allPurposeFlour: "all-purpose-flour",
   cocoaPowder: "cocoa-powder",
   driedOregano: "dried-oregano",

@@ -10,7 +10,7 @@
   "./basket.js": "sha256-3OZ97YbEM0f+OoSzsc81ieqLeGBoZkBb8eR5LDI4ZlU=",
   "./budget.js": "sha256-8/IrG/u9GUXjOoU8dY9I6wMXWrGNVLhJ6Rl5M/IJ5u0=",
   "./device-status.js": "sha256-dIQHamk3Vc6Fl5cs4vjau3CJeG4xpJ8NlMU7+FLECB8=",
-  "./recipe-data.js": "sha256-hg7TG8cRW+mbJ123RfN54Bos+Q77hYnfbzurUpjSs60=",
+  "./recipe-data.js": "sha256-Q+rfsbZWl9KWpqm/2MfRmi6u36bjf7o7WyGNrKD4RiM=",
   "./recipe-catalog.js": "sha256-6uRSAYIEIK5uJg8A6n6/Orj0ALxgAvAMFS95g8d4b2M=",
   "./backup-v1-limits.js": "sha256-Kc/hCDSzL/nGNrS/u+eBCanqasWDMXmO5mlU3EzptLU=",
   "./ingredient-labels.js": "sha256-ILGGM/3V4t/OTfoHXuWgNl/c5ydMqfwqqHH8iYh613A=",

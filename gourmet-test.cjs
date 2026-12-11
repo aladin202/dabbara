@@ -1404,7 +1404,37 @@ async function verifyRecipePhotos(browser, url) {
         return image.naturalWidth > 0;
       }));
     }
-    assert.equal(await page.evaluate(() => ingredientPhoto(12, 3, "25 g de concentré de tomate")), "tomato-paste");
+    await page.goto(url + "/#recettes/recipe/12");
+    const reordered = await page.evaluate(() => {
+      const blocks = structuredClone(get(12).detail);
+      const rows = blocks.find((block) => block.ingredients?.some((row) => row.visual === "paste")).ingredients;
+      const canned = rows.findIndex((row) => row.visual === "tomatoCan");
+      const paste = rows.findIndex((row) => row.visual === "paste");
+      recipeChecks.add("12:" + rows[paste].id);
+      rows[paste].label = rows[paste].label.replace(/\d+/, "25");
+      [rows[canned], rows[paste]] = [rows[paste], rows[canned]];
+      rows.splice(canned, 0, { id: "test-new", label: "Ingrédient de test" });
+      const template = document.createElement("template");
+      template.innerHTML = recipeDetail(blocks, 12);
+      return [...template.content.querySelectorAll(".recipe-check.ingredient img")]
+        .filter((img) => /(?:tomato-paste|canned-tomato)\.webp$/.test(img.src))
+        .map((image) => [image.getAttribute("src"), image.closest("label").querySelector("input").checked]);
+    });
+    assert.deepEqual(reordered, [["assets/tomato-paste.webp", true], ["assets/canned-tomato.webp", false]]);
+    const duplicates = await page.evaluate(() => {
+      const blocks = structuredClone(get(6).detail);
+      const label = "20مل عصير قارص";
+      const matching = blocks.flatMap((block) => block.ingredients ?? []).filter((row) => row.label === label);
+      const firstGroup = blocks.find((block) => block.ingredients?.includes(matching[0]));
+      recipeChecks.add("6:" + matching[1].id);
+      firstGroup.ingredients.unshift({ ...matching[0], id: "test-duplicate" });
+      const template = document.createElement("template");
+      template.innerHTML = recipeDetail(blocks, 6);
+      return [...template.content.querySelectorAll(".recipe-check.ingredient")]
+        .filter((tile) => tile.querySelector("bdi").textContent === label)
+        .map((tile) => tile.querySelector("input").checked);
+    });
+    assert.deepEqual(duplicates, [false, false, true]);
     await page.goto(url + "/#recettes/recipe/15");
     const tiles = page.locator(".recipe-check.ingredient");
     await tiles.nth(2).waitFor();

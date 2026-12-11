@@ -352,19 +352,22 @@ function recipeTitle(recipe) {
 function recipeBody(source, recipeId) {
   let mode = "intro";
   let step = 0;
-  let check = 0;
-  let ingredientPosition = 0;
+  let section = "";
+  const occurrences = new Map();
   let tiles = [];
   const parts = [];
   const heading =
     /^(المقادير[^:：]*|طريقة التحضير|التحضير|طريقة الطياب|التوابل|خلطة التوابل|التتبيلة|التغليف الكريسبي|صوص[^:：]*|نصائح[^:：]*|تنبيهات الحلال|ملاحظات الحلال|الحفظ|التقديم|القلي)\s*[:：]\s*(.*)$/;
   const instruction =
     /^(اخلط|حط|سخّن|قص|غطّ|زيد|ذوّب|فوّح|طيّب|اغسل|ادهن|تبّل|اسلق|قلّي|حمّر|اخفق|رشّ|اترك|اقْلِ|جهّز|صبّ|اغلي|قطّع)/;
-  function checkbox() {
-    const index = String(check++);
+  function checkbox(kind, label) {
+    const identity = JSON.stringify([recipeId, section, kind, label]);
+    const occurrence = (occurrences.get(identity) ?? 0) + 1;
+    occurrences.set(identity, occurrence);
+    const index = identity + ":" + occurrence;
     return (
       '<input type="checkbox" data-recipe-check="' +
-      index +
+      esc(index) +
       '" ' +
       (recipeChecks.has(index) ? "checked" : "") +
       ">"
@@ -384,11 +387,11 @@ function recipeBody(source, recipeId) {
       if (!value) continue;
       tiles.push(
         '<label class="recipe-check ingredient">' +
-          photo(ingredientPhoto(recipeId, ingredientPosition++)) +
+          photo() +
           "<bdi>" +
           esc(value) +
           "</bdi>" +
-          checkbox() +
+          checkbox("ingredient", value) +
           "</label>",
       );
     }
@@ -401,7 +404,7 @@ function recipeBody(source, recipeId) {
         "</span><span><bdi>" +
         esc(line) +
         "</bdi></span>" +
-        checkbox() +
+        checkbox("step", line) +
         "</label>",
     );
   }
@@ -416,6 +419,7 @@ function recipeBody(source, recipeId) {
     } else if (match || /[:：]$/.test(line)) {
       flushTiles();
       const title = match?.[1] || line.slice(0, -1);
+      section = title;
       mode = /^(المقادير|التوابل|خلطة|التتبيلة|التغليف|صوص)/.test(title)
         ? "ingredients"
         : /^(طريقة|التحضير|القلي)/.test(title)
@@ -441,6 +445,31 @@ function recipeBody(source, recipeId) {
   return parts.join("");
 }
 
+// The IDs are authored with each occurrence. Keep them when editing or moving a row.
+function recipeDetail(blocks, recipeId) {
+  let stepNumber = 0;
+  function checkbox(id) {
+    const key = recipeId + ":" + id;
+    return '<input type="checkbox" data-recipe-check="' + esc(key) + '"' +
+      (recipeChecks.has(key) ? " checked" : "") + ">";
+  }
+  return blocks.map((block) => {
+    if (block.ingredients) {
+      return '<div class="ingredient-grid">' + block.ingredients.map(({ id, label, visual }) =>
+        '<label class="recipe-check ingredient">' + photo(ingredientPhotos[visual]) +
+        "<bdi>" + esc(label) + "</bdi>" + checkbox(id) + "</label>"
+      ).join("") + "</div>";
+    }
+    if (block.step) {
+      return '<label class="step"><span class="step-number">' + ++stepNumber +
+        "</span><span><bdi>" + esc(block.step.label) + "</bdi></span>" +
+        checkbox(block.step.id) + "</label>";
+    }
+    if (block.heading) return "<h3>" + esc(block.heading) + "</h3>";
+    return "<p><bdi>" + esc(block.note) + "</bdi></p>";
+  }).join("");
+}
+
 function recipe(id) {
   navigate({ view: "recipe", id }, 1);
 }
@@ -463,7 +492,7 @@ function recipeScreen(id) {
     metrics(id, r.body.split(/(?:^|\n)(?:المقادير|خلطة التوابل)/, 1)[0]) +
     recipeAllergenDetails(r) +
     '<div class="recipe-body">' +
-    recipeBody(r.body, id) +
+    (r.detail ? recipeDetail(r.detail, id) : recipeBody(r.body, id)) +
     "</div></section>" +
     '<div class="cook-dock"><button class="cook-launch" onclick="startCooking(' +
     id +

@@ -30,3 +30,7 @@ Les crédits distribués avec l’application incluent les cinq ajouts et conser
 ## Cumin moulu, paprika doux et crevettes crues décortiquées
 
 Les crédits distribués avec l’application incluent les sources, licences, transformations et empreintes originales de ces trois ajouts. [L’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7644395145) a été vérifiée par SHA-256 `3457066ec923cedd5875ebc47c9d2985e90b7bd35c7a3e15df92a7f2a9972c9a`. Le paprika fumé, les mentions de paprika non précisé et les mélanges de cumin conservent leur pictogramme.
+
+## Ail en poudre, ketchup et cornichons
+
+Les crédits distribués cumulent les sources et licences, avec les transformations et les empreintes originales. [L’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7646453884) a été vérifiée par SHA-256 `0f90cb3c549c30224b41b5132b5738c28adcf6aea5b82fdea853b1a67ec5c5a4`. Les cornichons entiers servent de visuel de référence pour les cornichons coupés. L’ail en poudre et le ketchup ont des références distinctes de l’ail frais, du concentré de tomate et de la harissa.

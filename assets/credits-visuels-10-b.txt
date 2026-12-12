@@ -56,3 +56,20 @@ Source : https://commons.wikimedia.org/wiki/File:Prawn_raw_cleaned_2021.jpg
 Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
 Original SHA-1 : 94d647ee47f44122a6cc317269bc027adb588cd1
 Modifications : rotation EXIF appliquée, cadrage, redimensionnement à 240 × 240, conversion WebP, retrait des métadonnées.
+
+garlic-powder.webp — « Garlic Powder, Penzeys Spices, Arlington Heights MA.jpg », John Phelan (Wikimedia : Faolin42).
+Source : https://commons.wikimedia.org/wiki/File:Garlic_Powder,_Penzeys_Spices,_Arlington_Heights_MA.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-1 : 621f9b8f5503bcef18ebe37563eb4d6c91629e51
+
+ketchup.webp — « Ketchup example.jpg », Yohan euan o4.
+Source : https://commons.wikimedia.org/wiki/File:Ketchup_example.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-1 : 0586319b48215d8e89dc70bf184ed4180c50578f
+
+pickled-gherkins.webp — « Whole pickled cucumbers in a glass bowl.jpg », Horacio Cambeiro (Wikimedia : Tubby3).
+Source : https://commons.wikimedia.org/wiki/File:Whole_pickled_cucumbers_in_a_glass_bowl.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-1 : 18d5a9f772a82e84d1703c90a982385caf44fc01
+
+Transformations sur les trois images : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.

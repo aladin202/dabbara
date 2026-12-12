@@ -20,6 +20,9 @@ function icon(name) {
 }
 
 const ingredientPhotos = {
+  garlicPowder: "garlic-powder",
+  ketchup: "ketchup",
+  pickledGherkins: "pickled-gherkins",
   groundCumin: "ground-cumin",
   sweetPaprika: "sweet-paprika",
   rawPeeledShrimp: "raw-peeled-shrimp",

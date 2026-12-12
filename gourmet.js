@@ -20,6 +20,9 @@ function icon(name) {
 }
 
 const ingredientPhotos = {
+  groundCumin: "ground-cumin",
+  sweetPaprika: "sweet-paprika",
+  rawPeeledShrimp: "raw-peeled-shrimp",
   driedParsley: "dried-parsley",
   mayonnaise: "mayonnaise",
   harissa: "harissa",

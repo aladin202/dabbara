@@ -38,3 +38,21 @@ CC BY 2.0 — https://creativecommons.org/licenses/by/2.0/
 mayonnaise.webp — Homemade mayonnaise.jpg, Jason Terk
 https://commons.wikimedia.org/wiki/File:Homemade_mayonnaise.jpg
 CC BY 2.0 — https://creativecommons.org/licenses/by/2.0/
+
+ground-cumin.webp — « Cuminpowder.JPG », Nithyascorner (Wikimedia: Nithyasrm).
+Source : https://commons.wikimedia.org/wiki/File:Cuminpowder.JPG
+Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Original SHA-1 : 0009ae6607d30448d583421dee2b8a508d82cf58
+Modifications : cadrage, redimensionnement à 240 × 240, conversion WebP, retrait des métadonnées. Le visuel montre du cumin moulu après torréfaction ; pas une prescription de torréfaction.
+
+sweet-paprika.webp — « Hamburg, Gewürzmuseum, Paprika edelsüß aus Ungarn.jpg », Dguendel.
+Source : https://commons.wikimedia.org/wiki/File:Hamburg,_Gew%C3%BCrzmuseum,_Paprika_edels%C3%BC%C3%9F_aus_Ungarn.jpg
+Licence : CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Original SHA-1 : aa55da97aadca67c6ba342f0852ff6721675e103
+Modifications : cadrage sur la poudre, redimensionnement à 240 × 240, conversion WebP, retrait des métadonnées.
+
+raw-peeled-shrimp.webp — « Prawn raw cleaned 2021.jpg », Vis M.
+Source : https://commons.wikimedia.org/wiki/File:Prawn_raw_cleaned_2021.jpg
+Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Original SHA-1 : 94d647ee47f44122a6cc317269bc027adb588cd1
+Modifications : rotation EXIF appliquée, cadrage, redimensionnement à 240 × 240, conversion WebP, retrait des métadonnées.

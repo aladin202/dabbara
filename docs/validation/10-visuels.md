@@ -26,3 +26,7 @@ Les crédits et licences des quatre WebP dérivés figurent dans [les crédits d
 ## Persil sec, mayonnaise, harissa, noisettes et pépites de chocolat
 
 Les crédits distribués avec l’application incluent les cinq ajouts et conservent les attributions précédentes. Les WebP ont été récupérés de [l’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7633788763), vérifiée par SHA-256 `4123073bf41f3347e525adb0db241eb8d75ae37cd68fc4717f67f4e9fd377f64`. Le persil sec garde une référence distincte du persil frais. Les visuels de mayonnaise, de harissa et de chocolat illustrent l’ingrédient sans attester de la composition du produit utilisé.
+
+## Cumin moulu, paprika doux et crevettes crues décortiquées
+
+Les crédits distribués avec l’application incluent les sources, licences, transformations et empreintes originales de ces trois ajouts. [L’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7644395145) a été vérifiée par SHA-256 `3457066ec923cedd5875ebc47c9d2985e90b7bd35c7a3e15df92a7f2a9972c9a`. Le paprika fumé, les mentions de paprika non précisé et les mélanges de cumin conservent leur pictogramme.

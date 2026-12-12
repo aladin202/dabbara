@@ -1397,6 +1397,7 @@ async function verifyRecipePhotos(browser, url) {
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     const newVisualRows = [
+      [5, "i7", "all-purpose-flour"], [10, "i21", "table-salt"],
       [3, "i13", "dried-parsley"],
       [5, "i5", "dried-parsley"],
       [10, "i6", "dried-parsley"],

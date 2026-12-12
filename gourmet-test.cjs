@@ -1482,7 +1482,10 @@ async function verifyRecipePhotos(browser, url) {
       }));
     }
     await page.goto(url + "/#recettes/recipe/12");
-    for (const [id, kind, count] of [[2, "instruction", 3], [5, "instruction", 17], [8, "equipment", 7]]) {
+    for (const [id, kind, count] of [
+      [2, "instruction", 3], [5, "instruction", 17], [8, "equipment", 7],
+      [2, "note", 2], [3, "note", 2], [5, "note", 1], [6, "equipment", 2], [7, "note", 2], [10, "note", 1],
+    ]) {
       await page.goto(url + "/#recettes/recipe/" + id);
       const rows = page.locator('[data-detail-kind="' + kind + '"]');
       assert.equal(await rows.count(), count);

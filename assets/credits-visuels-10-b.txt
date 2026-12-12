@@ -73,3 +73,20 @@ Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.
 Original SHA-1 : 18d5a9f772a82e84d1703c90a982385caf44fc01
 
 Transformations sur les trois images : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.
+
+dried-basil.webp — « BasilDried.JPG », Miansari66.
+Source : https://commons.wikimedia.org/wiki/File:BasilDried.JPG
+Licence : domaine public, mise au domaine public mondiale par l’auteur.
+Original SHA-1 : a815507840354eb43141a823bf8527ec8a46c8f5
+
+honey.webp — « Honey spoon.jpg », Fæ.
+Source : https://commons.wikimedia.org/wiki/File:Honey_spoon.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-1 : 3d72594c116c71971a42a567284d4ec284f1f2be
+
+ground-white-pepper.webp — « White pepper (ground).jpg », Susan Slater.
+Source : https://commons.wikimedia.org/wiki/File:White_pepper_(ground).jpg
+Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Original SHA-1 : 2b1b0a3e225889a78d79e7a153dd9fa4cd698b3e
+
+Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.

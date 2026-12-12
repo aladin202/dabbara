@@ -34,3 +34,7 @@ Les crédits distribués avec l’application incluent les sources, licences, tr
 ## Ail en poudre, ketchup et cornichons
 
 Les crédits distribués cumulent les sources et licences, avec les transformations et les empreintes originales. [L’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7646453884) a été vérifiée par SHA-256 `0f90cb3c549c30224b41b5132b5738c28adcf6aea5b82fdea853b1a67ec5c5a4`. Les cornichons entiers servent de visuel de référence pour les cornichons coupés. L’ail en poudre et le ketchup ont des références distinctes de l’ail frais, du concentré de tomate et de la harissa.
+
+## Basilic séché, miel et poivre blanc moulu
+
+Les crédits distribués dans Mon espace incluent les sources, licences, transformations et empreintes des trois originaux. [L’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7648315701) a été vérifiée par SHA-256 `bb0f6da2cb7c02bd2673b82328f4766035ef4dfb994fb18715d25bd7967e1d91`. Le miel crémeux du brownie conserve le pictogramme, et le poivre blanc dispose d’une référence distincte du poivre noir.

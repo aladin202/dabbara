@@ -1397,6 +1397,13 @@ async function verifyRecipePhotos(browser, url) {
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     const newVisualRows = [
+      [1, "i10", "dried-basil"],
+      [12, "i14", "dried-basil"],
+      [5, "i16", "honey"],
+      [7, "i11", "honey"],
+      [10, "i9", "honey"],
+      [1, "i5", "ground-white-pepper"],
+      [8, "i3", null],
       [3, "i10", "garlic-powder"],
       [5, "i3", "garlic-powder"],
       [5, "i33", "garlic-powder"],
@@ -1454,7 +1461,7 @@ async function verifyRecipePhotos(browser, url) {
     const catalogErrors = await page.evaluate(async () => {
       const creditsResponse = await fetch("./assets/credits-visuels-10-b.txt");
       const credits = await creditsResponse.text();
-      if (!creditsResponse.ok || !credits.includes("Veganbaking.net") || !credits.includes("Jason Terk") || !credits.includes("raw-peeled-shrimp.webp") || !credits.includes("pickled-gherkins.webp")) return ["crédits indisponibles hors ligne"];
+      if (!creditsResponse.ok || !credits.includes("Veganbaking.net") || !credits.includes("Jason Terk") || !credits.includes("raw-peeled-shrimp.webp") || !credits.includes("pickled-gherkins.webp") || !credits.includes("ground-white-pepper.webp")) return ["crédits indisponibles hors ligne"];
       const release = await fetch("./release-files.json").then((response) => response.json());
       const errors = [];
       function blocks(html) {

@@ -503,12 +503,12 @@ const RECIPE_DATA = {
           {"id":"i2","label":"ثوم مرحي 2","visual":"garlic"},
           {"id":"i3","label":"فلفل أحمر حلو مدخّن 2"},
           {"id":"i4","label":"مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
-          {"id":"i5","label":"فلفل أبيض 1"},
+          {"id":"i5","label":"فلفل أبيض 1","visual":"groundWhitePepper"},
           {"id":"i6","label":"زعتر 1"},
           {"id":"i7","label":"أوريغانو 1","visual":"driedOregano"},
           {"id":"i8","label":"خردل مرحي 1"},
           {"id":"i9","label":"زنجبيل نصف"},
-          {"id":"i10","label":"حبق ناشف 1"},
+          {"id":"i10","label":"حبق ناشف 1","visual":"driedBasil"},
           {"id":"i11","label":"زريعة كرافس مرحية نصف"},
           {"id":"i12","label":"MSG ربع مغرفة صغيرة (اختياري)."}
         ]},
@@ -1200,7 +1200,7 @@ const RECIPE_DATA = {
           {"id":"i13","label":"ملعقة صغيرة هريسة","visual":"harissa"},
           {"id":"i14","label":"ملعقة صغيرة بابريكا"},
           {"id":"i15","label":"ملعقتان كبيرتان كيتشوب","visual":"ketchup"},
-          {"id":"i16","label":"ملعقة صغيرة عسل اختيارية"},
+          {"id":"i16","label":"ملعقة صغيرة عسل اختيارية","visual":"honey"},
           {"id":"i17","label":"ملعقة كبيرة عصير ليمون","visual":"lemon"},
           {"id":"i18","label":"قليل ماء وملح. بديل منزلي مستوحى من الصوص الكوري دون Gochujang أو صويا مجهولة المكونات."},
           {"id":"i19","label":"الطريقة: اخلط مكونات الخليطين كل على حدة. غمّس قطع الدجاج في السائل ثم الجاف","kind":"instruction"},
@@ -1558,7 +1558,7 @@ const RECIPE_DATA = {
           {"id":"i8","label":"10مل زيت زيتونة","visual":"oil"},
           {"id":"i9","label":"30غ زبدة خفيفة","visual":"butter"},
           {"id":"i10","label":"2 مغارف صغار ثوم مرحي","visual":"garlic"},
-          {"id":"i11","label":"30غ عسل"},
+          {"id":"i11","label":"30غ عسل","visual":"honey"},
           {"id":"i12","label":"معدنوس أخضر مقصوص.","visual":"freshParsley"}
         ]},
         {"heading":"المقادير — المقرونة وصوص الجبن"},
@@ -2098,7 +2098,7 @@ const RECIPE_DATA = {
           {"id":"i6","label":"2 مغارف صغار معدنوس ناشف","visual":"driedParsley"},
           {"id":"i7","label":"2.5 مغارف صغار بابريكا حلوة","visual":"sweetPaprika"},
           {"id":"i8","label":"2 مغارف صغار كمّون","visual":"groundCumin"},
-          {"id":"i9","label":"20غ عسل"},
+          {"id":"i9","label":"20غ عسل","visual":"honey"},
           {"id":"i10","label":"60غ طماطم مركّزة","visual":"paste"},
           {"id":"i11","label":"20غ زيت زيتونة","visual":"oil"},
           {"id":"i12","label":"25مل عصير قارص.","visual":"lemon"}
@@ -2606,7 +2606,7 @@ const RECIPE_DATA = {
           {"id":"i11","label":"نصف فلفل أكحل","visual":"blackPepper"},
           {"id":"i12","label":"نصف Paprika"},
           {"id":"i13","label":"مغرفة صغيرة Origan"},
-          {"id":"i14","label":"نصف Basilic séché. المغرفة الصغيرة = 5مل."}
+          {"id":"i14","label":"نصف Basilic séché. المغرفة الصغيرة = 5مل.","visual":"driedBasil"}
         ]},
         {"heading":"طريقة التحضير"},
         {"step":{"id":"s1","label":"قصّ البصل والثوم رقيق وارحي السفنارية. السفنارية تعطي حلاوة طبيعية للصوص."}},

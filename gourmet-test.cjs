@@ -1397,6 +1397,9 @@ async function verifyRecipePhotos(browser, url) {
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     const newVisualRows = [
+      [7, "i7", "smoked-paprika"],
+      [7, "i20", "smoked-paprika"],
+      [8, "i2", "white-sugar"],
       [1, "i10", "dried-basil"],
       [12, "i14", "dried-basil"],
       [5, "i16", "honey"],
@@ -1462,6 +1465,14 @@ async function verifyRecipePhotos(browser, url) {
       const creditsResponse = await fetch("./assets/credits-visuels-10-b.txt");
       const credits = await creditsResponse.text();
       if (!creditsResponse.ok || !credits.includes("Veganbaking.net") || !credits.includes("Jason Terk") || !credits.includes("raw-peeled-shrimp.webp") || !credits.includes("pickled-gherkins.webp") || !credits.includes("ground-white-pepper.webp")) return ["crédits indisponibles hors ligne"];
+      const newCredits = [
+        ["smoked-paprika.webp", "Cortex pb", "https://creativecommons.org/licenses/by-sa/4.0/"],
+        ["white-sugar.webp", "Douglas P Perkins", "https://creativecommons.org/licenses/by/3.0/"],
+      ];
+      for (const [file, author, license] of newCredits) {
+        const entry = credits.split("\n\n").find((paragraph) => paragraph.startsWith(file));
+        if (!entry?.includes(author) || !entry.includes(license)) return [`crédit incomplet : ${file}`];
+      }
       const release = await fetch("./release-files.json").then((response) => response.json());
       const errors = [];
       function blocks(html) {

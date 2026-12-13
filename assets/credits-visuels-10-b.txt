@@ -90,3 +90,15 @@ Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.
 Original SHA-1 : 2b1b0a3e225889a78d79e7a153dd9fa4cd698b3e
 
 Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.
+
+smoked-paprika.webp — « Pimenton-ahumado-candeleda.jpg », Cortex pb.
+Source : https://commons.wikimedia.org/wiki/File:Pimenton-ahumado-candeleda.jpg
+Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Original SHA-256 : d1dc57ec716e4b4c0e07eea9c92ea09228c0400053b2882704d60bcd332714bc
+
+white-sugar.webp — « Bowl of white sugar.jpg », Douglas P Perkins.
+Source : https://commons.wikimedia.org/wiki/File:Bowl_of_white_sugar.jpg
+Licence : CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
+Original SHA-256 : c09abb6f5a7e75366c357be1fac37350e02ea74e80868ea64ad525a7487b86f5
+
+Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.

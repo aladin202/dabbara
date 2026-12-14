@@ -1,6 +1,17 @@
 Dabbara #10 – credits and licences for these adapted photographs.
 Each adapted photograph was cropped, resized and converted to WebP with metadata removed; it is distributed under the source licence below.
 
+ground-coriander.webp — « Coriander Powder.jpg », Gaurav Dhwaj Khadka.
+Source : https://commons.wikimedia.org/wiki/File:Coriander_Powder.jpg
+Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Original SHA-256 : 98c0b416c209a85519a54b6ec7f9f92ffe6dff396bcb2225e9fcdaff555241da
+
+grated-nutmeg.webp — « Grater-result.jpg », Friman.
+Source : https://commons.wikimedia.org/wiki/File:Grater-result.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-256 : 64a193a83f1e34228abf776b1394e253c2445a619d3a097d8d6a6cecf1d2b1e4
+Recadrage sur la muscade finement râpée du quart inférieur droit.
+
 all-purpose-flour.webp — All-Purpose Flour (4107895947).jpg by Veganbaking.net
 https://commons.wikimedia.org/wiki/File:All-Purpose_Flour_(4107895947).jpg
 CC BY-SA 2.0 — https://creativecommons.org/licenses/by-sa/2.0/

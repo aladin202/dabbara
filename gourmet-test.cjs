@@ -1397,6 +1397,8 @@ async function verifyRecipePhotos(browser, url) {
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     const newVisualRows = [
+      [7, "i4", "red-pepper-flakes"],
+      [13, "i9", "curry-powder"],
       [7, "i7", "smoked-paprika"],
       [7, "i20", "smoked-paprika"],
       [8, "i2", "white-sugar"],
@@ -1466,6 +1468,8 @@ async function verifyRecipePhotos(browser, url) {
       const credits = await creditsResponse.text();
       if (!creditsResponse.ok || !credits.includes("Veganbaking.net") || !credits.includes("Jason Terk") || !credits.includes("raw-peeled-shrimp.webp") || !credits.includes("pickled-gherkins.webp") || !credits.includes("ground-white-pepper.webp")) return ["crédits indisponibles hors ligne"];
       const newCredits = [
+        ["red-pepper-flakes.webp", "Quadell", "https://creativecommons.org/licenses/by-sa/3.0/"],
+        ["curry-powder.webp", "Henna", "https://creativecommons.org/licenses/by-sa/1.0/"],
         ["smoked-paprika.webp", "Cortex pb", "https://creativecommons.org/licenses/by-sa/4.0/"],
         ["white-sugar.webp", "Douglas P Perkins", "https://creativecommons.org/licenses/by/3.0/"],
       ];

@@ -102,3 +102,15 @@ Licence : CC BY 3.0 https://creativecommons.org/licenses/by/3.0/
 Original SHA-256 : c09abb6f5a7e75366c357be1fac37350e02ea74e80868ea64ad525a7487b86f5
 
 Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.
+
+red-pepper-flakes.webp — « Red pepper flakes.jpg », Quadell.
+Source : https://commons.wikimedia.org/wiki/File:Red_pepper_flakes.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-256 : 4e0b47fa2ece8a6f804177846856dce700252bfe5b0a1fca71177c1c19f74d1a
+
+curry-powder.webp — « Curry-spice.jpg », Henna.
+Source : https://commons.wikimedia.org/wiki/File:Curry-spice.jpg
+Licence du dérivé : CC BY-SA 1.0 https://creativecommons.org/licenses/by-sa/1.0/
+Original SHA-256 : 1452a662d73c83e2562124a990ac66b8a7c6dee06af0f804a38812c2e639249d
+
+Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.

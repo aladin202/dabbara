@@ -20,6 +20,8 @@ function icon(name) {
 }
 
 const ingredientPhotos = {
+  redPepperFlakes: "red-pepper-flakes",
+  curryPowder: "curry-powder",
   smokedPaprika: "smoked-paprika",
   whiteSugar: "white-sugar",
   driedBasil: "dried-basil",

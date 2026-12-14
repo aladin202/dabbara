@@ -1551,7 +1551,7 @@ const RECIPE_DATA = {
           {"id":"i1","label":"800غ صدر دجاج حلال","visual":"chicken"},
           {"id":"i2","label":"1.5 مغرفة صغيرة ملح","visual":"tableSalt"},
           {"id":"i3","label":"مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
-          {"id":"i4","label":"مغرفة صغيرة فلفل أحمر حار مجروش (اختياري)"},
+          {"id":"i4","label":"مغرفة صغيرة فلفل أحمر حار مجروش (اختياري)","visual":"redPepperFlakes"},
           {"id":"i5","label":"1.5 مغرفة صغيرة ثوم بودرة","visual":"garlicPowder"},
           {"id":"i6","label":"1.5 مغرفة صغيرة بصل بودرة","visual":"onionPowder"},
           {"id":"i7","label":"1.5 مغرفة صغيرة بابريكا مدخنة","visual":"smokedPaprika"},
@@ -2780,7 +2780,7 @@ const RECIPE_DATA = {
         ]},
         {"heading":"التوابل"},
         {"ingredients": [
-          {"id":"i9","label":"2 مغارف صغار Curry en poudre"},
+          {"id":"i9","label":"2 مغارف صغار Curry en poudre","visual":"curryPowder"},
           {"id":"i10","label":"نصف مغرفة صغيرة كركم","visual":"groundTurmeric"},
           {"id":"i11","label":"نصف Paprika"},
           {"id":"i12","label":"نصف ثوم مرحي","visual":"garlic"},

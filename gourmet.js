@@ -32,6 +32,8 @@ const ingredientPhotos = {
   garlicPowder: "garlic-powder",
   ketchup: "ketchup",
   pickledGherkins: "pickled-gherkins",
+  groundCoriander: "ground-coriander",
+  gratedNutmeg: "grated-nutmeg",
   groundCumin: "ground-cumin",
   sweetPaprika: "sweet-paprika",
   rawPeeledShrimp: "raw-peeled-shrimp",

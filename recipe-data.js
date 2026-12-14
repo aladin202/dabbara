@@ -1349,7 +1349,7 @@ const RECIPE_DATA = {
           {"id":"i6","label":"2 مغارف صغار بابريكا"},
           {"id":"i7","label":"2 مغارف صغار كمّون","visual":"groundCumin"},
           {"id":"i8","label":"مغرفة صغيرة كركم","visual":"groundTurmeric"},
-          {"id":"i9","label":"مغرفة صغيرة كزبرة ناشفة مرحية"},
+          {"id":"i9","label":"مغرفة صغيرة كزبرة ناشفة مرحية","visual":"groundCoriander"},
           {"id":"i10","label":"نصف مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
           {"id":"i11","label":"مغرفة ونصف صغيرة ملح","visual":"tableSalt"},
           {"id":"i12","label":"ربع مغرفة صغيرة فلفل أحمر حار (اختياري)."},
@@ -1571,7 +1571,7 @@ const RECIPE_DATA = {
           {"id":"i18","label":"مغرفة صغيرة ملح مبدئيًا (عدّل حسب ملوحة الجبن)","visual":"tableSalt"},
           {"id":"i19","label":"نصف مغرفة صغيرة فلفل أكحل","visual":"blackPepper"},
           {"id":"i20","label":"مغرفة صغيرة بابريكا مدخنة","visual":"smokedPaprika"},
-          {"id":"i21","label":"نصف مغرفة صغيرة جوزة الطيب (الأفضل تبدأ بربع مغرفة)"},
+          {"id":"i21","label":"نصف مغرفة صغيرة جوزة الطيب (الأفضل تبدأ بربع مغرفة)","visual":"gratedNutmeg"},
           {"id":"i22","label":"100–150مل ماء سلق المقرونة عند الحاجة."},
           {"id":"i23","label":"المقاييس: مغرفة صغيرة = 5مل","kind":"note"},
           {"id":"i24","label":"مغرفة كبيرة = 15مل.","kind":"note"}
@@ -3431,7 +3431,7 @@ const RECIPE_DATA = {
           {"id":"i6","label":"2 سنون ثوم","visual":"garlic"},
           {"id":"i7","label":"10مل زيت","visual":"oil"},
           {"id":"i8","label":"نصف مغرفة صغيرة ملح وفلفل أكحل وPaprika"},
-          {"id":"i9","label":"رشة Muscade."}
+          {"id":"i9","label":"رشة Muscade.","visual":"gratedNutmeg"}
         ]},
         {"heading":"طريقة التحضير"},
         {"step":{"id":"s1","label":"سخّن الفرن على 200°C. قشّر البطاطا وقصّها دوائر 3–4 مم. اسلقها في ماء يغلي 8–10 دقايق وصفّيها."}},

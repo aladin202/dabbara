@@ -7,6 +7,20 @@
 
 Les originaux ont été vérifiés par empreinte, redimensionnés à 320 px au plus et recompressés en WebP sans métadonnées. La photo des grains sert de référence au poivre noir non précisé, tandis que la fiche 16 utilise le poivre concassé. Les mélanges conservent le pictogramme.
 
+## Coriandre moulue, muscade et pictogrammes à contrôler
+
+La fiche `6:i9` utilise la [coriandre en poudre](https://commons.wikimedia.org/wiki/File:Coriander_Powder.jpg). Les fiches `7:i21` et `18:i9` utilisent uniquement la muscade finement râpée que l’auteur situe en bas à droite de [Grater-result.jpg](https://commons.wikimedia.org/wiki/File:Grater-result.jpg). Le recadrage de 935 × 935 px commence en (1535, 1195) sur l’original de 2848 × 2136 px. Les [crédits hors ligne](../../assets/credits-visuels-10-b.txt) précisent les licences et empreintes.
+
+Les cinq lignes suivantes conservent leur texte complet et leur case à cocher. Le test hors ligne vérifie que chaque identifiant reste sans photo tant que la forme exacte n’est pas documentée par une source exploitable.
+
+| Ligne | Ingrédient | Motif du pictogramme proposé |
+|---|---|---|
+| 1:i8 | Moutarde moulue | La moutarde préparée du catalogue serait trompeuse. Aucune poudre de moutarde vérifiée dans les sources consultées. |
+| 1:i11 | Graine de céleri moulue | Les graines entières et le sel de céleri ne représentent pas la poudre demandée. |
+| 1:i14 | Lait fermenté nature | Une image de lait écrémé ou de yaourt ne permet pas d’identifier le raïb nature. |
+| 1:i19 | Fécule de maïs | [Cornstarch.jpg](https://commons.wikimedia.org/wiki/File:Cornstarch.jpg) manque de description. Le [détail de fécule](https://commons.wikimedia.org/wiki/File:LPCC-898-Mid%C3%B3_de_blat_de_moro.jpg) est flou en miniature et [le mélange en bac](https://commons.wikimedia.org/wiki/File:Stirring_a_large_quantity_of_cornstarch_2.jpg) ne montre pas la poudre sèche. |
+| 3:i5 | Fromage léger ail et fines herbes | Une photo de fromage blanc ou de fromage frais nature ne documente ni la composition ni la variante légère. |
+
 ## Haricots verts, courgette, persil frais, curcuma et sel
 
 | Fichier local | Source | Auteur | Licence |

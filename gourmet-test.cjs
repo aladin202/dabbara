@@ -1423,6 +1423,9 @@ async function verifyRecipePhotos(browser, url) {
       [6, "i7", "ground-cumin"],
       [10, "i8", "ground-cumin"],
       [26, "i9", "ground-cumin"],
+      [6, "i9", "ground-coriander"],
+      [7, "i21", "grated-nutmeg"], [18, "i9", "grated-nutmeg"],
+      [1, "i8", null], [1, "i11", null], [1, "i14", null], [1, "i19", null], [3, "i5", null],
       [2, "i11", "sweet-paprika"],
       [2, "i16", "sweet-paprika"],
       [10, "i7", "sweet-paprika"],
@@ -1476,6 +1479,8 @@ async function verifyRecipePhotos(browser, url) {
         ["curry-powder.webp", "Henna", "https://creativecommons.org/licenses/by-sa/1.0/"],
         ["smoked-paprika.webp", "Cortex pb", "https://creativecommons.org/licenses/by-sa/4.0/"],
         ["white-sugar.webp", "Douglas P Perkins", "https://creativecommons.org/licenses/by/3.0/"],
+        ["ground-coriander.webp", "Gaurav Dhwaj Khadka", "https://creativecommons.org/licenses/by-sa/4.0/"],
+        ["grated-nutmeg.webp", "Friman", "https://creativecommons.org/licenses/by-sa/3.0/"],
       ];
       for (const [file, author, license] of newCredits) {
         const entry = credits.split("\n\n").find((paragraph) => paragraph.startsWith(file));
@@ -1554,6 +1559,7 @@ async function verifyRecipePhotos(browser, url) {
       await page.locator(".cook-launch").click();
       await page.reload();
       const guideIngredient = page.locator(".cook-ingredients li").filter({ hasText: "فلفل أكحل" });
+      await guideIngredient.first().waitFor({ state: "visible", timeout: 3000 });
       assert.deepEqual(await guideIngredient.allTextContents(), [label]);
     }
     await page.goto(url + "/#recettes/recipe/12");

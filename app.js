@@ -1463,16 +1463,25 @@ async function startApp() {
   try {
     let worker;
     if ("serviceWorker" in navigator) {
-      const registration = await navigator.serviceWorker.register("sw.js").catch(() => null);
-      if (registration) {
-        worker = registration.active ?? await new Promise((resolve) => {
-          const timeout = setTimeout(() => resolve(null), 5000);
-          navigator.serviceWorker.ready.then((ready) => {
-            clearTimeout(timeout);
-            resolve(ready.active);
+      const container = navigator.serviceWorker;
+      container.addEventListener("controllerchange", DeviceStatus.inspect);
+      // A registration update can stall after a frozen tab resumes offline.
+      // Keep checking for updates, but reuse the worker serving this release.
+      const controller = container.controller;
+      const pending = container.register("sw.js").catch(() => null);
+      if (controller?.scriptURL === new URL("sw.js", document.baseURI).href) {
+        worker = controller;
+      } else {
+        const registration = await pending;
+        if (registration) {
+          worker = registration.active ?? await new Promise((resolve) => {
+            const timeout = setTimeout(() => resolve(null), 5000);
+            container.ready.then((ready) => {
+              clearTimeout(timeout);
+              resolve(ready.active);
+            });
           });
-        });
-        navigator.serviceWorker.addEventListener("controllerchange", DeviceStatus.inspect);
+        }
       }
     }
     await Journal.start(worker);

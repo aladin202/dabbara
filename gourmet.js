@@ -20,6 +20,11 @@ function icon(name) {
 }
 
 const ingredientPhotos = {
+  fromageBlanc: "fromage-blanc",
+  evaporatedMilk: "evaporated-milk",
+  creamedHoney: "creamed-honey",
+  skimMilk: "skim-milk",
+  bakingPowder: "baking-powder",
   sumac: "sumac",
   msgCrystals: "msg-crystals",
   redPepperFlakes: "red-pepper-flakes",

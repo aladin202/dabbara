@@ -526,7 +526,7 @@ const RECIPE_DATA = {
         {"ingredients": [
           {"id":"i18","label":"250 غ فارينة","visual":"allPurposeFlour"},
           {"id":"i19","label":"100 غ مايزينة"},
-          {"id":"i20","label":"مغرفة صغيرة خميرة مرطبات"},
+          {"id":"i20","label":"مغرفة صغيرة خميرة مرطبات","visual":"bakingPowder"},
           {"id":"i21","label":"باقي التوابل"},
           {"id":"i22","label":"3–4 مغارف كبار من التتبيلة."}
         ]},
@@ -1565,7 +1565,7 @@ const RECIPE_DATA = {
         {"ingredients": [
           {"id":"i13","label":"220غ مقرونة Macaroni ناشفة","visual":"pasta"},
           {"id":"i14","label":"مغرفة كبيرة ثوم مرحي (حوالي 3 سنون)","visual":"garlic"},
-          {"id":"i15","label":"300مل حليب منزوع الدسم"},
+          {"id":"i15","label":"300مل حليب منزوع الدسم","visual":"skimMilk"},
           {"id":"i16","label":"160غ fromage à tartiner خفيف طبيعي","visual":"freshCheese"},
           {"id":"i17","label":"100غ شيدار خفيف مبشور بمكونات ومنفحة مناسبة للحلال","visual":"cheese"},
           {"id":"i18","label":"مغرفة صغيرة ملح مبدئيًا (عدّل حسب ملوحة الجبن)","visual":"tableSalt"},
@@ -1749,7 +1749,7 @@ const RECIPE_DATA = {
         {"ingredients": [
           {"id":"i1","label":"100غ فارينة","visual":"allPurposeFlour"},
           {"id":"i2","label":"100غ سكر أبيض","visual":"whiteSugar"},
-          {"id":"i3","label":"100غ عسل كريمي"},
+          {"id":"i3","label":"100غ عسل كريمي","visual":"creamedHoney"},
           {"id":"i4","label":"80مل زيت","visual":"oil"},
           {"id":"i5","label":"80غ كاكاو مرّ غير محلّى","visual":"cocoaPowder"},
           {"id":"i6","label":"80غ حبيبات شوكولاتة","visual":"chocolateChips"},
@@ -2111,7 +2111,7 @@ const RECIPE_DATA = {
         {"ingredients": [
           {"id":"i13","label":"200غ ياغورت طبيعي خفيف","visual":"yogurt"},
           {"id":"i14","label":"65غ مايونيز خفيف","visual":"mayonnaise"},
-          {"id":"i15","label":"40مل lait concentré non sucré"},
+          {"id":"i15","label":"40مل lait concentré non sucré","visual":"evaporatedMilk"},
           {"id":"i16","label":"سنّين ثوم مرحي","visual":"garlic"},
           {"id":"i17","label":"15غ هريسة","visual":"harissa"},
           {"id":"i18","label":"10مل عصير قارص","visual":"lemon"},
@@ -3667,7 +3667,7 @@ const RECIPE_DATA = {
           {"id":"i1","label":"2 بطاطات كبار مجموعهم 500غ","visual":"potato"},
           {"id":"i2","label":"140غ تن مصفّى","visual":"tuna"},
           {"id":"i3","label":"60غ جبن مبشور","visual":"cheese"},
-          {"id":"i4","label":"60غ Fromage blanc"},
+          {"id":"i4","label":"60غ Fromage blanc","visual":"fromageBlanc"},
           {"id":"i5","label":"مغرفة صغيرة زيت زيتونة","visual":"oil"},
           {"id":"i6","label":"نصف مغرفة صغيرة Persil"},
           {"id":"i7","label":"ربع ملح وفلفل أكحل."}

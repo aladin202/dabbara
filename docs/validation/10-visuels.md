@@ -51,4 +51,26 @@ Les crédits distribués cumulent les sources et licences, avec les transformati
 
 ## Basilic séché, miel et poivre blanc moulu
 
-Les crédits distribués dans Mon espace incluent les sources, licences, transformations et empreintes des trois originaux. [L’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7648315701) a été vérifiée par SHA-256 `bb0f6da2cb7c02bd2673b82328f4766035ef4dfb994fb18715d25bd7967e1d91`. Le miel crémeux du brownie conserve le pictogramme, et le poivre blanc dispose d’une référence distincte du poivre noir.
+Les crédits distribués dans Mon espace incluent les sources, licences, transformations et empreintes des trois originaux. [L’archive qualifiée dans #10](https://github.com/aladin202/dabbara/issues/10#issuecomment-7648315701) a été vérifiée par SHA-256 `bb0f6da2cb7c02bd2673b82328f4766035ef4dfb994fb18715d25bd7967e1d91`. Le poivre blanc dispose d’une référence distincte du poivre noir.
+
+## Laits, fromage blanc, miel crémeux et levure chimique
+
+Les [crédits hors ligne](../../assets/credits-visuels-10-b.txt) identifient chaque original et sa licence. Les associations reposent sur les descriptions des auteurs.
+
+| Ligne | Photo | Critère |
+|---|---|---|
+| 1:i20 | baking-powder | Levure chimique pour pâtisserie, distincte de la levure boulangère. |
+| 7:i15 | skim-milk | Lait écrémé explicitement identifié par la photographe. |
+| 8:i3 | creamed-honey | Miel crémeux en pots, distinct du miel liquide des autres fiches. |
+| 10:i15 | evaporated-milk | Lait concentré non sucré, décrit comme « evaporated milk ». |
+| 20:i4 | fromage-blanc | Recadrage sur le fromage blanc dans l’assiette. |
+
+## Pictogrammes confirmés lors des revues de #10
+
+Les libellés accessibles restent complets. Les lignes suivantes gardent leur pictogramme.
+
+- 1:i3 demande du paprika à la fois doux et fumé. Les photos disponibles ne confirment pas les deux propriétés.
+- 5:i6 indique de l’amidon sans préciser sa provenance.
+- 8:i9 demande un extrait liquide de vanille. Une gousse ne représente pas cette forme.
+- 15:i7 exige une sauce soja halal sans alcool ajouté. Une bouteille générique ne garantit pas ces critères.
+- 6:i12 ne précise pas la forme du piment. Le visuel du piment concassé reste réservé à 7:i4.

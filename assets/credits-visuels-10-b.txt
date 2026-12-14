@@ -137,3 +137,30 @@ Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.
 Original SHA-256 : cb9914dc44b66cda82f09040344ca8e1f225676bb98e6fb8bd4af58dd672679c
 
 Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.
+
+baking-powder.webp — « Backpulver RZ.jpg », Rainer Zenz.
+Source : https://commons.wikimedia.org/wiki/File:Backpulver_RZ.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-256 : 0affec2a837057bdf711d199e14f3516f2c1aa9b8897b53f86b117aaf87cb1cc
+
+skim-milk.webp — « Skim milk poured into cereal bowl.jpg », Kim Piper Werker.
+Source : https://commons.wikimedia.org/wiki/File:Skim_milk_poured_into_cereal_bowl.jpg
+Licence du dérivé : CC BY-SA 2.0 https://creativecommons.org/licenses/by-sa/2.0/
+Original SHA-256 : 9a144c1c4a77ba225bfb6364993fbc847ec275a079e0a20a17c5d7aeda3c525d
+
+creamed-honey.webp — « Honey jars.jpg », Deerpeter.
+Source : https://commons.wikimedia.org/wiki/File:Honey_jars.jpg
+Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Original SHA-256 : 88a39176382170193e096dc6bdca3a1a2a29db6bbf395f5750665b7404c24160
+
+evaporated-milk.webp — « Dosenmilch.jpg », HV.
+Source : https://commons.wikimedia.org/wiki/File:Dosenmilch.jpg
+Domaine public — déclaration de HV (PD-self).
+Original SHA-256 : 03526d3b8c054228aa80c10174a19bdcad0167dfc71e592159ac53089a9d5124
+
+fromage-blanc.webp — « Fromage-blanc1.jpg », Pancrat.
+Source : https://commons.wikimedia.org/wiki/File:Fromage-blanc1.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-256 : 877ca415a806d28527886f81a466dfb57be94cbab86f629d1bb894934d17b00f
+
+Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.

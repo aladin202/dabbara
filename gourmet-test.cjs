@@ -1397,6 +1397,11 @@ async function verifyRecipePhotos(browser, url) {
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
     const newVisualRows = [
+      [20, "i4", "fromage-blanc"],
+      [10, "i15", "evaporated-milk"],
+      [8, "i3", "creamed-honey"],
+      [7, "i15", "skim-milk"],
+      [1, "i20", "baking-powder"],
       [6, "i19", "sumac"],
       [1, "i12", "msg-crystals"],
       [7, "i4", "red-pepper-flakes"],
@@ -1410,7 +1415,7 @@ async function verifyRecipePhotos(browser, url) {
       [7, "i11", "honey"],
       [10, "i9", "honey"],
       [1, "i5", "ground-white-pepper"],
-      [8, "i3", null],
+      [6, "i12", null],
       [3, "i10", "garlic-powder"],
       [5, "i3", "garlic-powder"],
       [5, "i33", "garlic-powder"],
@@ -1473,6 +1478,11 @@ async function verifyRecipePhotos(browser, url) {
       const credits = await creditsResponse.text();
       if (!creditsResponse.ok || !credits.includes("Veganbaking.net") || !credits.includes("Jason Terk") || !credits.includes("raw-peeled-shrimp.webp") || !credits.includes("pickled-gherkins.webp") || !credits.includes("ground-white-pepper.webp")) return ["crédits indisponibles hors ligne"];
       const newCredits = [
+        ["fromage-blanc.webp", "Pancrat", "https://creativecommons.org/licenses/by-sa/3.0/"],
+        ["evaporated-milk.webp", "HV", "Domaine public"],
+        ["creamed-honey.webp", "Deerpeter", "https://creativecommons.org/licenses/by-sa/4.0/"],
+        ["skim-milk.webp", "Kim Piper Werker", "https://creativecommons.org/licenses/by-sa/2.0/"],
+        ["baking-powder.webp", "Rainer Zenz", "https://creativecommons.org/licenses/by-sa/3.0/"],
         ["sumac.webp", "Copyflow", "https://creativecommons.org/licenses/by-sa/4.0/"],
         ["msg-crystals.webp", "Ragesoss", "https://creativecommons.org/licenses/by-sa/3.0/"],
         ["red-pepper-flakes.webp", "Quadell", "https://creativecommons.org/licenses/by-sa/3.0/"],

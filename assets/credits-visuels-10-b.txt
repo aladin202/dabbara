@@ -114,3 +114,15 @@ Licence du dérivé : CC BY-SA 1.0 https://creativecommons.org/licenses/by-sa/1.
 Original SHA-256 : 1452a662d73c83e2562124a990ac66b8a7c6dee06af0f804a38812c2e639249d
 
 Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.
+
+msg-crystals.webp — « Monosodium glutamate crystals.jpg », Ragesoss.
+Source : https://commons.wikimedia.org/wiki/File:Monosodium_glutamate_crystals.jpg
+Licence du dérivé : CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+Original SHA-256 : ffdcf7db38b91cf5c6338da9f68e58147f19f2335b2aaad1793a7d0330bfe6eb
+
+sumac.webp — « Sumach Gewürz.jpg », Copyflow.
+Source : https://commons.wikimedia.org/wiki/File:Sumach_Gew%C3%BCrz.jpg
+Licence du dérivé : CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0/
+Original SHA-256 : cb9914dc44b66cda82f09040344ca8e1f225676bb98e6fb8bd4af58dd672679c
+
+Transformations : recadrage, redimensionnement à 240 × 240 px, conversion WebP et retrait des métadonnées.

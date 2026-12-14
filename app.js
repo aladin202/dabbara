@@ -53,12 +53,11 @@ function metrics(id, metadata = "") {
   const protein = nutrition?.proteinG;
   const basis = nutrition?.basis === "recette" ? " / recette" : "";
   const badges = [
-    !minutes || new RegExp(
-      "(?<![0-9])" + minutes + "\\s*(?:دقيقة|دقايق|دقائق|min)",
-      "i",
-    ).test(metadata)
+    !minutes || /[0-9٠-٩]\s*(?:دقيقة|دقايق|دقائق|min)/i.test(metadata)
       ? ""
-      : icon("time") + minutes + " min",
+      : icon("time") + (duration.basis === "cuisson au four"
+        ? duration.min + "–" + minutes + " min au four"
+        : minutes + " min"),
     !Number.isFinite(calories) || /(?:kcal|كالوري)/i.test(metadata) ? "" : "≈ " + calories + " kcal" + basis,
     !Number.isFinite(protein) || /(?:بروتين|prot[ée]in)/i.test(metadata) ? "" : "≈ " + protein + " g prot." + basis,
   ].filter(Boolean);
@@ -127,16 +126,26 @@ function saveCookSession() {
   }
 }
 
+function readCookSession(id) {
+  try {
+    return JSON.parse(sessionStorage.getItem(cookSessionKey(id)));
+  } catch {
+    return null;
+  }
+}
+
+function hasCookProgress(id) {
+  if (activeCookRecipe === id)
+    return Boolean(cookingIndex || cookActions.size || cookDeadline || cookRemaining || cookExpired);
+  const saved = readCookSession(id);
+  return Boolean(saved?.step || saved?.actions?.length || saved?.deadline || saved?.remaining || saved?.expired);
+}
+
 function loadCookSession(id) {
   if (activeCookRecipe === id) return;
   clearInterval(cookTimer);
   cookTimer = null;
-  let saved;
-  try {
-    saved = JSON.parse(sessionStorage.getItem(cookSessionKey(id)));
-  } catch {
-    saved = null;
-  }
+  const saved = readCookSession(id);
   activeCookRecipe = id;
   cookingIndex = Number.isInteger(saved?.step) && saved.step >= 0 &&
     saved.step < get(id).steps.length ? saved.step : 0;
@@ -233,6 +242,15 @@ function recipeHero(id, handler, backLabel, compact = false) {
 function focusScreen() {
   window.scrollTo(0, 0);
   app.querySelector("h1")?.focus({ preventScroll: true });
+}
+
+function restartCooking(id) {
+  if (!window.confirm("تعاود من الأول؟ التقدّم والوقت المسجّلين للوصفة هاذي يتفسخوا.")) return;
+  loadCookSession(id);
+  cookingIndex = 0;
+  cookActions = new Set();
+  resetCookTimer();
+  startCooking(id);
 }
 
 function startCooking(id) {
@@ -334,19 +352,22 @@ function recipeTitle(recipe) {
 function recipeBody(source, recipeId) {
   let mode = "intro";
   let step = 0;
-  let check = 0;
-  let ingredientPosition = 0;
+  let section = "";
+  const occurrences = new Map();
   let tiles = [];
   const parts = [];
   const heading =
     /^(المقادير[^:：]*|طريقة التحضير|التحضير|طريقة الطياب|التوابل|خلطة التوابل|التتبيلة|التغليف الكريسبي|صوص[^:：]*|نصائح[^:：]*|تنبيهات الحلال|ملاحظات الحلال|الحفظ|التقديم|القلي)\s*[:：]\s*(.*)$/;
   const instruction =
     /^(اخلط|حط|سخّن|قص|غطّ|زيد|ذوّب|فوّح|طيّب|اغسل|ادهن|تبّل|اسلق|قلّي|حمّر|اخفق|رشّ|اترك|اقْلِ|جهّز|صبّ|اغلي|قطّع)/;
-  function checkbox() {
-    const index = String(check++);
+  function checkbox(kind, label) {
+    const identity = JSON.stringify([recipeId, section, kind, label]);
+    const occurrence = (occurrences.get(identity) ?? 0) + 1;
+    occurrences.set(identity, occurrence);
+    const index = identity + ":" + occurrence;
     return (
       '<input type="checkbox" data-recipe-check="' +
-      index +
+      esc(index) +
       '" ' +
       (recipeChecks.has(index) ? "checked" : "") +
       ">"
@@ -366,11 +387,11 @@ function recipeBody(source, recipeId) {
       if (!value) continue;
       tiles.push(
         '<label class="recipe-check ingredient">' +
-          photo(ingredientPhoto(recipeId, ingredientPosition++)) +
+          photo() +
           "<bdi>" +
           esc(value) +
           "</bdi>" +
-          checkbox() +
+          checkbox("ingredient", value) +
           "</label>",
       );
     }
@@ -383,7 +404,7 @@ function recipeBody(source, recipeId) {
         "</span><span><bdi>" +
         esc(line) +
         "</bdi></span>" +
-        checkbox() +
+        checkbox("step", line) +
         "</label>",
     );
   }
@@ -398,6 +419,7 @@ function recipeBody(source, recipeId) {
     } else if (match || /[:：]$/.test(line)) {
       flushTiles();
       const title = match?.[1] || line.slice(0, -1);
+      section = title;
       mode = /^(المقادير|التوابل|خلطة|التتبيلة|التغليف|صوص)/.test(title)
         ? "ingredients"
         : /^(طريقة|التحضير|القلي)/.test(title)
@@ -423,6 +445,33 @@ function recipeBody(source, recipeId) {
   return parts.join("");
 }
 
+// The IDs are authored with each occurrence. Keep them when editing or moving a row.
+function recipeDetail(blocks, recipeId) {
+  let stepNumber = 0;
+  function checkbox(id) {
+    const key = recipeId + ":" + id;
+    return '<input type="checkbox" data-recipe-check="' + esc(key) + '"' +
+      (recipeChecks.has(key) ? " checked" : "") + ">";
+  }
+  return blocks.map((block) => {
+    if (block.ingredients) {
+      return '<div class="ingredient-grid">' + block.ingredients.map(({ id, label, visual, kind }) =>
+        (kind
+          ? '<label class="recipe-check recipe-detail-line" data-detail-kind="' + esc(kind) + '">'
+          : '<label class="recipe-check ingredient">' + photo(ingredientPhotos[visual])) +
+        "<bdi>" + esc(label) + "</bdi>" + checkbox(id) + "</label>"
+      ).join("") + "</div>";
+    }
+    if (block.step) {
+      return '<label class="step"><span class="step-number">' + ++stepNumber +
+        "</span><span><bdi>" + esc(block.step.label) + "</bdi></span>" +
+        checkbox(block.step.id) + "</label>";
+    }
+    if (block.heading) return "<h3>" + esc(block.heading) + "</h3>";
+    return "<p><bdi>" + esc(block.note) + "</bdi></p>";
+  }).join("");
+}
+
 function recipe(id) {
   navigate({ view: "recipe", id }, 1);
 }
@@ -430,6 +479,7 @@ function recipe(id) {
 function recipeScreen(id) {
   setView("recipe");
   const r = get(id);
+  const resume = hasCookProgress(id);
   app.innerHTML =
     recipeHero(id, "goBack()", "Retour") +
     '<section class="recipe-detail"><small>وصفة <bdi>' +
@@ -442,14 +492,17 @@ function recipeScreen(id) {
     "</bdi></h1>" +
     (r.ingredientCoverage === "partial" ? '<p lang="fr" dir="ltr">Courses : quantités partielles. Vérifiez les variantes et les quantités indiquées dans la fiche.</p>' : "") +
     metrics(id, r.body.split(/(?:^|\n)(?:المقادير|خلطة التوابل)/, 1)[0]) +
+    recipeAllergenDetails(r) +
     '<div class="recipe-body">' +
-    recipeBody(r.body, id) +
+    (r.detail ? recipeDetail(r.detail, id) : recipeBody(r.body, id)) +
     "</div></section>" +
     '<div class="cook-dock"><button class="cook-launch" onclick="startCooking(' +
     id +
     ')">' +
     icon("steam") +
-    ' <span lang="ar-TN">ابدأ الطياب</span></button></div>';
+    ' <span lang="ar-TN">' + (resume ? "كمّل الطياب" : "ابدأ الطياب") + '</span></button>' +
+    (resume ? '<button type="button" lang="ar-TN" onclick="restartCooking(' + id + ')">عاود من الأول</button>' : "") +
+    '</div>';
   app.querySelectorAll("[data-recipe-check]").forEach((input) => {
     input.onchange = () =>
       updateCheck(recipeChecks, input.dataset.recipeCheck, input.checked);
@@ -457,7 +510,49 @@ function recipeScreen(id) {
   focusScreen();
 }
 
-const recipeCategories = { all: ["الكل", "grid"], ...catalog.categories };
+const recipeCategories = {
+  all: ["الكل", "grid"],
+  ...catalog.categories,
+  fish: ["سمك وغلال البحر", "fish"],
+  soups: ["شربات", "steam"],
+  desserts: ["حلويات", "grid"],
+};
+const additionalRecipeCategories = {
+  soups: [9, 26],
+  desserts: [8],
+  fish: [4, 19, 20, 25, 28, 30, 35],
+};
+// Presence verified from structured ingredients and the approved source notes in #11.
+const recipeAllergens = {
+  milk: ["Lait", ["buttermilk", "butter", "creamPlain", "parmesan", "cream", "herbCheese",
+    "yogurt", "greekYogurt", "milk", "freshCheese", "cheddar", "creamLight", "condensedMilk", "cheese", "blanc"]],
+  egg: ["Œuf", ["egg"]],
+  fish: ["Poisson", ["salmon", "tuna"]],
+  crustaceans: ["Crustacés", ["shrimp"]],
+  soy: ["Soja", ["soy"]],
+  mustard: ["Moutarde", ["mustard"]],
+  celery: ["Céleri", []],
+  hazelnut: ["Noisette", []],
+};
+const sourceAllergens = { 1: ["mustard", "celery"], 8: ["hazelnut"] };
+const optionalAllergens = { 37: ["egg"] };
+
+function documentedRecipeAllergens(recipe) {
+  return Object.keys(recipeAllergens).filter((key) =>
+    sourceAllergens[recipe.id]?.includes(key) ||
+      recipe.ingredients.some(([id]) => recipeAllergens[key][1].includes(id)));
+}
+
+function recipeAllergenDetails(recipe) {
+  const present = documentedRecipeAllergens(recipe).map((key) => recipeAllergens[key][0]);
+  const optional = (optionalAllergens[recipe.id] ?? []).map((key) => recipeAllergens[key][0]);
+  return '<div class="recipe-allergens" lang="fr" dir="ltr"><p>Allergènes documentés : ' +
+    (present.join(", ") || "non renseignés") + '.</p>' +
+    (optional.length ? '<p>Option documentée : ' + optional.join(", ") + '.</p>' : '') +
+    '<p>Composition à vérifier pour les autres allergènes et les produits utilisés.</p></div>';
+}
+
+let recipeAllergen = "";
 let recipeFilter = "all";
 let recipeQuery = "";
 
@@ -471,7 +566,7 @@ function normalizeRecipeSearch(text) {
 }
 
 const recipeSearchAliases = {
-  9: "velouté de légumes et champignons",
+  9: "velouté de légumes et champignons شربة بالفطر شوربة بالفطر",
   26: "soupe de lentilles corail",
 };
 
@@ -483,8 +578,37 @@ const recipeSearchIndex = new Map(R.map((recipe) => {
     return [item.name, item.translation];
   });
   const names = normalizeRecipeSearch([title, soupAlias, recipeSearchAliases[recipe.id]].join(" "));
-  return [recipe.id, { names, text: normalizeRecipeSearch([names, ...ingredients].join(" ")) }];
+  const text = normalizeRecipeSearch([names, ...ingredients].join(" "));
+  return [recipe.id, { names, text, terms: [...new Set(text.split(" "))] }];
 }));
+
+function matchesRecipeTypo(word, term) {
+  if (word.length < 5 || term.length < 5 || Math.abs(word.length - term.length) > 1) return false;
+  const script = /^(?:[a-z]+|\p{Script=Arabic}+)$/u;
+  if (!script.test(word) || !script.test(term) || /^[a-z]+$/.test(word) !== /^[a-z]+$/.test(term)) return false;
+  let start = 0;
+  while (start < word.length && word[start] === term[start]) start++;
+  if (word.length > term.length) return word.slice(start + 1) === term.slice(start);
+  if (word.length < term.length) return word.slice(start) === term.slice(start + 1);
+  return word.slice(start + 1) === term.slice(start + 1) ||
+    (word[start] === term[start + 1] && word[start + 1] === term[start] &&
+      word.slice(start + 2) === term.slice(start + 2));
+}
+
+function recipeSearchScore(words, { names, text, terms }) {
+  let titleMatches = 0;
+  let missingWord;
+  for (const word of words) {
+    if (names.includes(word)) titleMatches++;
+    else if (!text.includes(word)) {
+      if (missingWord || !terms.some((term) => matchesRecipeTypo(word, term))) return -Infinity;
+      missingWord = word;
+    }
+  }
+  if (!missingWord) return titleMatches;
+  const titleTypo = names.split(" ").some((term) => matchesRecipeTypo(missingWord, term));
+  return titleMatches + Number(titleTypo) - words.length - 1;
+}
 
 function filterRecipes(category) {
   recipeFilter = category;
@@ -501,18 +625,15 @@ function filterRecipes(category) {
   ];
   app.querySelector("#recipeGrid").innerHTML =
     recipes
-      .filter(
-        (r) =>
-          (category === "all" ||
-            r.category === category) &&
-          words.every((word) => recipeSearchIndex.get(r.id).text.includes(word)),
-      )
-      .sort((a, b) => {
-        const score = (recipe) => words.filter((word) => recipeSearchIndex.get(recipe.id).names.includes(word)).length;
-        return score(b) - score(a);
-      })
+      .filter((recipe) => category === "all" || recipe.category === category ||
+        additionalRecipeCategories[category]?.includes(recipe.id))
+      .filter((recipe) => !recipeAllergen || documentedRecipeAllergens(recipe).includes(recipeAllergen) ||
+        optionalAllergens[recipe.id]?.includes(recipeAllergen))
+      .map((recipe) => ({ recipe, score: recipeSearchScore(words, recipeSearchIndex.get(recipe.id)) }))
+      .filter(({ score }) => Number.isFinite(score))
+      .sort((a, b) => b.score - a.score)
       .map(
-        (r) =>
+        ({ recipe: r }) =>
           '<button class="gallery-card" data-open-recipe onclick="recipe(' +
           r.id +
           ')">' +
@@ -523,7 +644,9 @@ function filterRecipes(category) {
           metrics(r.id) +
           "</button>",
       )
-      .join("") || '<p role="status">ما فماش وصفات</p>';
+      .join("") || (recipeAllergen
+        ? '<p role="status" lang="fr" dir="ltr">Aucun résultat avec une présence documentée pour ces filtres. Cela ne prouve pas l’absence de l’allergène.</p>'
+        : '<p role="status">ما فماش وصفات</p>');
 }
 
 function recipeGallery() {
@@ -545,7 +668,13 @@ function recipeGallery() {
           "</button>",
       )
       .join("") +
-    '</div><button type="button" id="recipeReset">Réinitialiser la recherche et le filtre</button>' +
+    '</div><label dir="ltr">Allergènes documentés (options comprises) ' +
+    '<select id="recipeAllergen"><option value="">Tous les résultats</option>' +
+    Object.entries(recipeAllergens).map(([id, [label]]) =>
+      '<option value="' + id + '"' + (recipeAllergen === id ? ' selected' : '') + '>' + label + '</option>'
+    ).join("") + '</select></label>' +
+    '<p lang="fr" dir="ltr">Les indications sont partielles. Vérifiez la composition des produits utilisés.</p>' +
+    '<button type="button" id="recipeReset">Réinitialiser la recherche et les filtres</button>' +
     '<div class="recipe-grid" id="recipeGrid"></div>'
   );
 }
@@ -717,6 +846,7 @@ function saveNavigationContext() {
     focus: controls.indexOf(document.activeElement),
     query: recipeQuery,
     filter: recipeFilter,
+    allergen: recipeAllergen,
     checks: recipeChecks,
   });
 }
@@ -732,6 +862,7 @@ function showEntry(next, focus = true) {
   const context = navigationContext.get(entry.key);
   recipeQuery = context?.query ?? recipeQuery;
   recipeFilter = context?.filter ?? recipeFilter;
+  recipeAllergen = context?.allergen ?? recipeAllergen;
   recipeChecks = context?.checks ?? new Set();
   if (route.view === "cook") {
     loadCookSession(route.id);
@@ -1191,6 +1322,7 @@ function setupBackup() {
 function profile(w) {
   return (
     '<section class="profile-screen" dir="ltr" lang="fr"><h1>Mon espace</h1>' +
+    '<p><a href="assets/credits-visuels-10-b.txt" target="_blank" rel="noopener">Crédits des visuels</a></p>' +
     '<small class="profile-period">Semaine du <time datetime="' +
     key(w) +
     '">' +
@@ -1252,8 +1384,15 @@ function render() {
         recipeQuery = event.target.value;
         filterRecipes(recipeFilter);
       };
+      const allergen = app.querySelector("#recipeAllergen");
+      allergen.onchange = () => {
+        recipeAllergen = allergen.value;
+        filterRecipes(recipeFilter);
+      };
       app.querySelector("#recipeReset").onclick = () => {
         recipeQuery = "";
+        recipeAllergen = "";
+        allergen.value = "";
         const search = app.querySelector("#recipeSearch");
         search.value = "";
         filterRecipes("all");
@@ -1438,7 +1577,7 @@ function pricesPanel() {
           " — " +
           q.packs +
           " paquet(s) : " +
-          q.total.toFixed(2) +
+          GroceryCompare.formatCents(q.totalCents) +
           " € — vérifier le produit et le halal";
         out.append(row);
       }

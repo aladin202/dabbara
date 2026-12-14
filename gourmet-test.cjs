@@ -21,6 +21,7 @@ const types = {
   ".webp": "image/webp",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
 };
 
 async function startServer(root) {
@@ -814,16 +815,41 @@ async function verifyComparatorFixtures(browser, url) {
       const above = quote(product, 9.9001, "g");
       return {
         rejected: sizes.map(packSize), converted: packSize("2 × 250 ml"),
-        exact: [exact.packs, exact.total, exact.remainder],
-        above: [above.packs, above.total, above.remainder],
+        invalidOffers: [
+          { id: "", price: 1 }, { id: true, price: 1 }, { id: "a", price: true },
+          { id: "a", price: [1] }, { id: "a", price: "1.001" },
+        ].map((offer) => normalize({ title: "Fixture", pack_size: "250 g", ...offer }, "fixture")),
+        decimalPrice: quote(normalize({ id: " b ", title: "Fixture", pack_size: "250 g", price: "0,29", available: true },
+          "fixture"), 750, "g").totalCents,
+        exact: [exact.packs, exact.totalCents, exact.remainder],
+        above: [above.packs, above.totalCents, above.remainder],
         withoutApproval: compare([product], 9.9, "g", []).length,
         withApproval: compare([product], 9.9, "g", ["fixture:a"]).length,
       };
     });
     assert.deepEqual(results, {
       rejected: [null, null, null, null, null], converted: { quantity: 500, unit: "ml" },
-      exact: [3, 6, 0], above: [4, 8, 3.2999], withoutApproval: 0, withApproval: 1,
+      invalidOffers: [null, null, null, null, null], decimalPrice: 87,
+      exact: [3, 600, 0], above: [4, 800, 3.2999], withoutApproval: 0, withApproval: 1,
     });
+    await go(page, "Courses");
+    await page.getByRole("button", { name: "Prix", exact: true }).click();
+    await page.locator("#ingredient").selectOption("chicken");
+    await page.evaluate(() => {
+      GroceryAPI.search = async () => ({ data: { products: [
+        null, false, [],
+        { id: "invalid-pack", title: "Format objet", pack_size: { toString: null }, price: 1, available: true },
+        { id: "invalid-title", title: { toString: null }, pack_size: "100 kg", price: 1, available: true },
+        { id: "missing-title", pack_size: "100 kg", price: 1, available: true },
+        { id: "fixture-max", title: "Offre valide", pack_size: "100 kg",
+          price: "90071992547409.82", available: true },
+      ] } });
+    });
+    await page.getByRole("button", { name: "Actualiser les prix" }).click();
+    const offer = page.locator("#priceResults p");
+    await offer.waitFor();
+    assert.equal(await offer.count(), 1);
+    assert.match(await offer.innerText(), /Offre valide.*90071992547409\.82 €/);
     console.log("Comparator fixtures: discrete quantities, exact decimal packs and approval passed");
   } finally {
     await context.close();
@@ -1140,10 +1166,21 @@ async function verifyBasket(browser, url) {
     await second.clock.setFixedTime(stamp);
     await second.goto(first.url());
     await second.getByRole("button", { name: "Valider les achats" }).waitFor();
+    const stale = await context.newPage();
+    await stale.addInitScript(() => { globalThis.BroadcastChannel = undefined; });
+    await stale.clock.setFixedTime(stamp);
+    await stale.goto(first.url());
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).waitFor();
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    await stale.locator("#basket-status").filter({ hasText: "Brouillon enregistré" }).waitFor();
+    assert.equal(await stale.evaluate((scope) => Journal.draft(scope).revision, setup.scope), saved.revision);
     await Promise.all([first, second].map((page) =>
       page.getByRole("button", { name: "Valider les achats" }).click()));
     await Promise.all([first, second].map((page) =>
       page.locator("#basket-status").filter({ hasText: "Achats enregistrés" }).waitFor()));
+    await stale.getByRole("button", { name: "Enregistrer le brouillon" }).click();
+    await stale.locator("#basket-status").filter({ hasText: "Le brouillon a changé" }).waitFor();
+    await stale.close();
     await first.waitForFunction(({ scope }) => Journal.draft(scope) === null, setup);
     await first.evaluate(() => Journal.refresh());
     const result = await first.evaluate(() => {
@@ -1205,7 +1242,11 @@ async function verifyCookingResume(browser, url) {
     await page.getByRole("button", { name: "3 min", exact: true }).click();
     const deadline = await page.evaluate(() => cookDeadline);
     await page.getByRole("button", { name: "Retour à la recette" }).click();
-    await launch.click();
+    const restart = page.getByRole("button", { name: "عاود من الأول" });
+    await restart.waitFor();
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await restart.click();
+    await page.getByRole("button", { name: "كمّل الطياب" }).click();
     assert.equal(await page.evaluate(() => cookingIndex), 1);
     assert(await action.isChecked());
     await page.clock.setSystemTime(new Date(deadline - 25_000));
@@ -1224,6 +1265,19 @@ async function verifyCookingResume(browser, url) {
     await launch.click();
     assert.equal(await page.evaluate(() => cookingIndex), 0);
     assert.equal(await page.locator("#cook-clock").textContent(), "0:00");
+    await next.click();
+    await action.check();
+    await page.getByRole("button", { name: "3 min", exact: true }).click();
+    await page.getByRole("button", { name: "Réinitialiser" }).click();
+    assert.equal(await page.evaluate(() => cookingIndex), 1);
+    assert(await action.isChecked());
+    await page.getByRole("button", { name: "Retour à la recette" }).click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await restart.click();
+    assert.equal(await page.evaluate(() => cookingIndex), 0);
+    assert.equal(await page.evaluate(() => cookActions.size), 0);
+    assert.equal(await page.locator("#cook-clock").textContent(), "0:00");
+    assert.equal(await page.evaluate(() => Journal.exportData()), journalBefore);
     console.log("Cooking resume: recipe return, reload, expiry and independent finish passed");
   } finally {
     await context.close();
@@ -1241,9 +1295,17 @@ async function verifyRecipeSearch(browser, url) {
     await cards.first().waitFor();
     const ids = () => cards.evaluateAll((items) => items.map((item) =>
       Number(item.getAttribute("onclick").match(/recipe\((\d+)\)/)[1])));
-    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["SOUPE LENTILLES", 26]]) {
+    for (const [query, id] of [["soupe champignons", 9], ["شُربة فطر", 9], ["شربة بالفطر", 9], ["شوربة بالفطر", 9], ["SOUPE LENTILLES", 26]]) {
       await search.fill(query);
       assert.equal((await ids())[0], id, query);
+    }
+    for (const [query, id] of [["soupe champignnos", 9], ["شربة بالفطز", 9], ["soupe lentiles", 26]]) {
+      await search.fill(query);
+      assert.equal((await ids())[0], id, query);
+    }
+    for (const query of ["xyzxyz", "soupx champignnos", "zz"]) {
+      await search.fill(query);
+      assert.deepEqual(await ids(), [], query);
     }
     await search.fill("champignons");
     const ranked = await ids();
@@ -1253,9 +1315,49 @@ async function verifyRecipeSearch(browser, url) {
     await page.locator('[data-cat="' + category + '"]').click();
     await search.fill("soupe champ");
     assert.deepEqual(await ids(), [9]);
+    await search.clear();
+    for (const [category, expected] of [
+      ["soups", [9, 26]],
+      ["desserts", [8]],
+      ["fish", [4, 19, 20, 25, 28, 30, 35]],
+    ]) {
+      await page.locator('[data-cat="' + category + '"]').click();
+      assert.deepEqual((await ids()).sort((a, b) => a - b), expected, category);
+    }
+    await page.locator('[data-cat="breakfast"]').click();
+    assert((await ids()).includes(28));
+    await page.locator('[data-cat="soups"]').click();
+    await search.fill("lentiles");
+    const filteredSoups = await ids();
+    assert.equal(filteredSoups[0], 26);
+    assert(filteredSoups.every((id) => id === 9 || id === 26));
     await page.locator("#recipeReset").click();
     assert.equal(await search.inputValue(), "");
     assert.equal(await page.locator('[data-cat="all"]').getAttribute("aria-pressed"), "true");
+    assert.equal(await cards.count(), 37);
+    const allergens = page.locator("#recipeAllergen");
+    await allergens.selectOption("celery");
+    assert.deepEqual(await ids(), [1]);
+    await allergens.selectOption("hazelnut");
+    assert.deepEqual(await ids(), [8]);
+    await page.locator('[data-cat="fish"]').click();
+    await allergens.selectOption("crustaceans");
+    assert.deepEqual(await ids(), [4]);
+    await search.fill("xyzxyz");
+    await page.getByRole("status").filter({ hasText: "Cela ne prouve pas l’absence de l’allergène." }).waitFor();
+    await search.clear();
+    await allergens.selectOption("fish");
+    assert(!(await ids()).includes(4));
+    await page.locator('[data-cat="breakfast"]').click();
+    await allergens.selectOption("egg");
+    assert((await ids()).includes(37));
+    await cards.filter({ hasText: "Toast بالجبن" }).click();
+    await page.getByText("Option documentée : Œuf.").waitFor();
+    await page.getByText("Allergènes documentés : Lait.").waitFor();
+    await page.goBack();
+    assert.equal(await allergens.inputValue(), "egg");
+    await page.locator("#recipeReset").click();
+    assert.equal(await allergens.inputValue(), "");
     assert.equal(await cards.count(), 37);
     console.log("Recipe search: bilingual soup aliases, ranking, category and reset passed");
   } finally {
@@ -1270,23 +1372,166 @@ async function verifyRecipePhotos(browser, url) {
     const page = await context.newPage();
     await page.goto(url + "/#recettes/recipe/12");
     await page.locator(".recipe-detail h1").waitFor();
+    assert.match(await page.evaluate(() => metrics(6)), /45–65 min au four/);
+    assert.equal(await page.evaluate(() => get(33).duration.max), 10);
+    assert.match(await page.evaluate(() => metrics(33)), /10 min/);
+    await page.goto(url + "/#recettes/recipe/33");
+    await page.locator(".recipe-body").getByText(/10 دقايق/).first().waitFor();
+    assert.doesNotMatch(await page.locator(".recipe-detail").innerText(), /15 min/);
     const checks = [
+      [7, 15, "fresh-cheese"], [8, 3, "oil"],
+      [2, 7, "mustard"], [5, 16, "lemon"], [5, 30, null],
+      [6, 1, "yogurt"], [6, 21, "yogurt"], [10, 12, "yogurt"],
       [3, 6, "oil"], [4, 7, "oil"], [6, 2, "oil"],
       [6, 17, "oil"], [7, 7, "oil"], [10, 10, "oil"],
       [15, 2, "frozen-veg"], [15, 3, "eggs"], [15, 4, "garlic"], [15, 5, "oil"],
-      [16, 5, null], [17, 9, null],
+      [1, 3, "black-pepper"], [2, 17, "black-pepper"], [6, 9, "black-pepper"],
+      [6, 26, "black-pepper"], [7, 2, "black-pepper"], [7, 18, "black-pepper"],
+      [11, 10, "black-pepper"], [12, 10, "black-pepper"], [13, 12, "black-pepper"],
+      [16, 5, "black-pepper-cracked"], [17, 9, "black-pepper"], [19, 7, "black-pepper"],
+      [25, 9, "black-pepper"], [26, 10, "black-pepper"], [30, 5, "black-pepper"],
+      [15, 7, null], [22, 4, "pepper"],
       [4, 3, "tomato-paste"], [5, 11, "tomato-paste"], [10, 9, "tomato-paste"],
       [12, 2, "canned-tomato"], [12, 3, "tomato-paste"],
       [17, 2, "canned-tomato"], [17, 3, "tomato-paste"], [26, 5, "tomato-paste"],
       [9, 0, "mushroom"], [9, 7, null], [9, 9, "oil"], [10, 0, "chicken"], [19, 2, null],
     ];
+    const newVisualRows = [
+      [20, "i4", "fromage-blanc"],
+      [10, "i15", "evaporated-milk"],
+      [8, "i3", "creamed-honey"],
+      [7, "i15", "skim-milk"],
+      [1, "i20", "baking-powder"],
+      [6, "i19", "sumac"],
+      [1, "i12", "msg-crystals"],
+      [7, "i4", "red-pepper-flakes"],
+      [13, "i9", "curry-powder"],
+      [7, "i7", "smoked-paprika"],
+      [7, "i20", "smoked-paprika"],
+      [8, "i2", "white-sugar"],
+      [1, "i10", "dried-basil"],
+      [12, "i14", "dried-basil"],
+      [5, "i16", "honey"],
+      [7, "i11", "honey"],
+      [10, "i9", "honey"],
+      [1, "i5", "ground-white-pepper"],
+      [6, "i12", null],
+      [3, "i10", "garlic-powder"],
+      [5, "i3", "garlic-powder"],
+      [5, "i33", "garlic-powder"],
+      [7, "i5", "garlic-powder"],
+      [10, "i3", "garlic-powder"],
+      [2, "i7", "ketchup"],
+      [5, "i15", "ketchup"],
+      [2, "i9", "pickled-gherkins"],
+      [2, "i10", null],
+      [6, "i7", "ground-cumin"],
+      [10, "i8", "ground-cumin"],
+      [26, "i9", "ground-cumin"],
+      [6, "i9", "ground-coriander"],
+      [7, "i21", "grated-nutmeg"], [18, "i9", "grated-nutmeg"],
+      [1, "i8", null], [1, "i11", null], [1, "i14", null], [1, "i19", null], [3, "i5", null],
+      [2, "i11", "sweet-paprika"],
+      [2, "i16", "sweet-paprika"],
+      [10, "i7", "sweet-paprika"],
+      [4, "i2", "raw-peeled-shrimp"],
+      [1, "i3", null], [17, "i8", null], [26, "i10", null],
+      [5, "i7", "all-purpose-flour"], [10, "i21", "table-salt"],
+      [3, "i13", "dried-parsley"],
+      [5, "i5", "dried-parsley"],
+      [10, "i6", "dried-parsley"],
+      [11, "i14", "dried-parsley"],
+      [2, "i6", "mayonnaise"],
+      [6, "i23", "mayonnaise"],
+      [10, "i14", "mayonnaise"],
+      [24, "i6", "mayonnaise"],
+      [4, "i6", "harissa"],
+      [5, "i13", "harissa"],
+      [10, "i17", "harissa"],
+      [8, "i8", "hazelnuts"],
+      [8, "i6", "chocolate-chips"],
+      [1, "i18", "all-purpose-flour"], [8, "i1", "all-purpose-flour"], [8, "i5", "cocoa-powder"],
+      [1, "i7", "dried-oregano"], [10, "i5", "dried-oregano"],
+      [3, "i11", "onion-powder"], [7, "i6", "onion-powder"],
+      [10, "i4", "onion-powder"], [10, "i20", "onion-powder"],
+      [3, "i3", "green-beans"], [9, "i5", "zucchini"],
+      [2, "i22", "fresh-parsley"], [3, "i9", "fresh-parsley"], [7, "i12", "fresh-parsley"],
+      [6, "i8", "ground-turmeric"], [13, "i10", "ground-turmeric"],
+      [1, "i1", "table-salt"], [2, "i19", "table-salt"], [5, "i2", "table-salt"],
+      [6, "i11", "table-salt"], [6, "i20", "table-salt"], [6, "i26", "table-salt"],
+      [7, "i2", "table-salt"], [7, "i18", "table-salt"], [10, "i2", "table-salt"],
+      [11, "i10", "table-salt"], [12, "i10", "table-salt"], [13, "i14", "table-salt"],
+      [25, "i9", "table-salt"],
+    ];
+    for (const [id, row, asset] of newVisualRows) {
+      const position = await page.evaluate(([id, row]) =>
+        get(id).detail.flatMap((block) => block.ingredients ?? []).findIndex((item) => item.id === row), [id, row]);
+      assert(position >= 0, row);
+      checks.push([id, position, asset]);
+    }
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.reload();
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await context.setOffline(true);
+    const catalogErrors = await page.evaluate(async () => {
+      const creditsResponse = await fetch("./assets/credits-visuels-10-b.txt");
+      const credits = await creditsResponse.text();
+      if (!creditsResponse.ok || !credits.includes("Veganbaking.net") || !credits.includes("Jason Terk") || !credits.includes("raw-peeled-shrimp.webp") || !credits.includes("pickled-gherkins.webp") || !credits.includes("ground-white-pepper.webp")) return ["crédits indisponibles hors ligne"];
+      const newCredits = [
+        ["fromage-blanc.webp", "Pancrat", "https://creativecommons.org/licenses/by-sa/3.0/"],
+        ["evaporated-milk.webp", "HV", "Domaine public"],
+        ["creamed-honey.webp", "Deerpeter", "https://creativecommons.org/licenses/by-sa/4.0/"],
+        ["skim-milk.webp", "Kim Piper Werker", "https://creativecommons.org/licenses/by-sa/2.0/"],
+        ["baking-powder.webp", "Rainer Zenz", "https://creativecommons.org/licenses/by-sa/3.0/"],
+        ["sumac.webp", "Copyflow", "https://creativecommons.org/licenses/by-sa/4.0/"],
+        ["msg-crystals.webp", "Ragesoss", "https://creativecommons.org/licenses/by-sa/3.0/"],
+        ["red-pepper-flakes.webp", "Quadell", "https://creativecommons.org/licenses/by-sa/3.0/"],
+        ["curry-powder.webp", "Henna", "https://creativecommons.org/licenses/by-sa/1.0/"],
+        ["smoked-paprika.webp", "Cortex pb", "https://creativecommons.org/licenses/by-sa/4.0/"],
+        ["white-sugar.webp", "Douglas P Perkins", "https://creativecommons.org/licenses/by/3.0/"],
+        ["ground-coriander.webp", "Gaurav Dhwaj Khadka", "https://creativecommons.org/licenses/by-sa/4.0/"],
+        ["grated-nutmeg.webp", "Friman", "https://creativecommons.org/licenses/by-sa/3.0/"],
+      ];
+      for (const [file, author, license] of newCredits) {
+        const entry = credits.split("\n\n").find((paragraph) => paragraph.startsWith(file));
+        if (!entry?.includes(author) || !entry.includes(license)) return [`crédit incomplet : ${file}`];
+      }
+      const release = await fetch("./release-files.json").then((response) => response.json());
+      const errors = [];
+      function blocks(html) {
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        return [...template.content.querySelectorAll("h3, p, label")].map((element) =>
+          [element.tagName, element.hasAttribute("data-detail-kind") ? "recipe-check ingredient" :
+            element.className, element.textContent]);
+      }
+      for (const recipe of R) {
+        if (!recipe.detail) {
+          errors.push([recipe.id, "détails structurés absents"]);
+          continue;
+        }
+        const ids = new Set();
+        for (const block of recipe.detail) {
+          for (const row of block.ingredients ?? (block.step ? [block.step] : [])) {
+            if (!row.id || ids.has(row.id)) errors.push([recipe.id, "identifiant de ligne", row.id]);
+            ids.add(row.id);
+            if (row.visual && (!Object.hasOwn(ingredientPhotos, row.visual) ||
+                !Object.hasOwn(release, "./assets/" + ingredientPhotos[row.visual] + ".webp"))) {
+              errors.push([recipe.id, "visuel manquant dans le cache", row.visual]);
+            }
+          }
+        }
+        if (JSON.stringify(blocks(recipeDetail(recipe.detail, recipe.id))) !==
+            JSON.stringify(blocks(recipeBody(recipe.body, recipe.id)))) {
+          errors.push([recipe.id, "écart entre la source et les blocs rendus"]);
+        }
+      }
+      return errors;
+    });
+    assert.deepEqual(catalogErrors, []);
     for (const [id, position, asset] of checks) {
       await page.goto(url + "/#recettes/recipe/" + id);
-      const row = page.locator(".recipe-check.ingredient").nth(position);
+      const row = page.locator(".ingredient-grid > .recipe-check").nth(position);
       await row.waitFor();
       assert.equal(await row.locator("img").getAttribute("src", { timeout: 2000 }).catch(() => null),
         asset ? "assets/" + asset + ".webp" : null);
@@ -1295,7 +1540,69 @@ async function verifyRecipePhotos(browser, url) {
         return image.naturalWidth > 0;
       }));
     }
-    assert.equal(await page.evaluate(() => ingredientPhoto(12, 3, "25 g de concentré de tomate")), "tomato-paste");
+    await page.goto(url + "/#recettes/recipe/12");
+    for (const [id, kind, count] of [
+      [2, "instruction", 3], [5, "instruction", 17], [8, "equipment", 7],
+      [2, "note", 2], [3, "note", 2], [5, "note", 1], [6, "equipment", 2], [7, "note", 2], [10, "note", 1],
+    ]) {
+      await page.goto(url + "/#recettes/recipe/" + id);
+      const rows = page.locator('[data-detail-kind="' + kind + '"]');
+      assert.equal(await rows.count(), count);
+      assert.equal(await rows.locator("img").count(), 0);
+      const first = rows.first().locator("input");
+      const key = await first.getAttribute("data-recipe-check");
+      await first.check();
+      await page.locator(".cook-launch").click();
+      await page.getByRole("button", { name: "Retour à la recette" }).click();
+      assert.equal(await first.getAttribute("data-recipe-check"), key);
+      assert(await first.isChecked());
+    }
+    await page.goto(url + "/#recettes/recipe/12");
+    for (const [id, row, label] of [
+      [1, "i4", "مغرفة صغيرة فلفل أكحل"],
+      [13, "i13", "ربع مغرفة صغيرة فلفل أكحل"],
+    ]) {
+      await page.goto(url + "/#recettes/recipe/" + id);
+      const tile = page.locator('.ingredient:has(input[data-recipe-check="' + id + ':' + row + '"])');
+      assert.equal(await tile.locator("bdi").textContent(), label);
+      assert.equal(await tile.locator("img").getAttribute("src"), "assets/black-pepper.webp");
+      await page.locator(".cook-launch").click();
+      await page.reload();
+      const guideIngredient = page.locator(".cook-ingredients li").filter({ hasText: "فلفل أكحل" });
+      await guideIngredient.first().waitFor({ state: "visible", timeout: 3000 });
+      assert.deepEqual(await guideIngredient.allTextContents(), [label]);
+    }
+    await page.goto(url + "/#recettes/recipe/12");
+    const reordered = await page.evaluate(() => {
+      const blocks = structuredClone(get(12).detail);
+      const rows = blocks.find((block) => block.ingredients?.some((row) => row.visual === "paste")).ingredients;
+      const canned = rows.findIndex((row) => row.visual === "tomatoCan");
+      const paste = rows.findIndex((row) => row.visual === "paste");
+      recipeChecks.add("12:" + rows[paste].id);
+      rows[paste].label = rows[paste].label.replace(/\d+/, "25");
+      [rows[canned], rows[paste]] = [rows[paste], rows[canned]];
+      rows.splice(canned, 0, { id: "test-new", label: "Ingrédient de test" });
+      const template = document.createElement("template");
+      template.innerHTML = recipeDetail(blocks, 12);
+      return [...template.content.querySelectorAll(".recipe-check.ingredient img")]
+        .filter((img) => /(?:tomato-paste|canned-tomato)\.webp$/.test(img.src))
+        .map((image) => [image.getAttribute("src"), image.closest("label").querySelector("input").checked]);
+    });
+    assert.deepEqual(reordered, [["assets/tomato-paste.webp", true], ["assets/canned-tomato.webp", false]]);
+    const duplicates = await page.evaluate(() => {
+      const blocks = structuredClone(get(6).detail);
+      const label = "20مل عصير قارص";
+      const matching = blocks.flatMap((block) => block.ingredients ?? []).filter((row) => row.label === label);
+      const firstGroup = blocks.find((block) => block.ingredients?.includes(matching[0]));
+      recipeChecks.add("6:" + matching[1].id);
+      firstGroup.ingredients.unshift({ ...matching[0], id: "test-duplicate" });
+      const template = document.createElement("template");
+      template.innerHTML = recipeDetail(blocks, 6);
+      return [...template.content.querySelectorAll(".recipe-check.ingredient")]
+        .filter((tile) => tile.querySelector("bdi").textContent === label)
+        .map((tile) => tile.querySelector("input").checked);
+    });
+    assert.deepEqual(duplicates, [false, false, true]);
     await page.goto(url + "/#recettes/recipe/15");
     const tiles = page.locator(".recipe-check.ingredient");
     await tiles.nth(2).waitFor();

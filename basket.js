@@ -131,8 +131,8 @@ const Basket = (() => {
       }
     }
 
-    async function save({ purchaseDay, lines }) {
-      if (previous?.purchaseDay === purchaseDay && JSON.stringify(previous.lines) === JSON.stringify(lines))
+    async function save({ purchaseDay, lines }, checkout = false) {
+      if (checkout && previous?.purchaseDay === purchaseDay && JSON.stringify(previous.lines) === JSON.stringify(lines))
         return previous;
       return Journal.saveDraft(scope, previous?.revision ?? null, purchaseDay, lines);
     }
@@ -194,7 +194,7 @@ const Basket = (() => {
         const data = current();
         if (checkout && data.lines.some((line) => line.quantity === null))
           throw new Error("Indiquez la quantité réellement achetée de chaque produit.");
-        const draft = await save(data);
+        const draft = await save(data, checkout);
         if (!checkout) return "Brouillon enregistré.";
         await Journal.checkout(draft);
         return "Achats enregistrés. Stock et besoins actualisés.";

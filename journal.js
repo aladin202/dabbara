@@ -474,7 +474,15 @@ const Journal = (() => {
   async function saveDraft(week, expected, purchaseDay, lines) {
     const current = draft(week);
     if (current && current.revision === expected && current.purchaseDay === purchaseDay &&
-        equal(current.lines, lines)) return current;
+        equal(current.lines, lines)) {
+      return transaction("readonly", (state) => {
+        verifyLegacy(state);
+        const stored = state.drafts?.[week];
+        requireRule(stored?.revision === expected,
+          "Le brouillon a changé dans une autre fenêtre. Rechargez-le avant de continuer.");
+        return stored;
+      });
+    }
     const event = await commit("draftUpdate", week, {
       expectedRevision: expected, purchaseDay, lines,
     });

@@ -1908,6 +1908,39 @@ async function verifyJournal(browser, url) {
   }
 }
 
+async function verifyOfflineCookingStartup(browser, url) {
+  const context = await makeContext(browser, 360);
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1:)/, route => route.abort());
+    const page = await context.newPage();
+    await page.goto(url + "/#recettes/recipe/13");
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.reload();
+    await page.locator(".cook-launch").first().click();
+    await page.getByRole("button", { name: "التالي", exact: true }).click();
+    await page.locator("[data-action]").first().check();
+    await page.getByRole("button", { name: "3 min", exact: true }).click();
+    const before = await page.evaluate(() => [cookDeadline, Journal.exportData()]);
+    await context.setOffline(true);
+    // Deterministically reproduce register() remaining pending after suspension.
+    await page.addInitScript(() => {
+      navigator.serviceWorker.register = () => {
+        window.registrationAttempted = true;
+        return new Promise(() => {});
+      };
+    });
+    await page.reload();
+    await page.locator("#cook-clock").waitFor({ timeout: 6000 });
+    assert(await page.evaluate(() => window.registrationAttempted && !!navigator.serviceWorker.controller));
+    assert.equal(await page.evaluate(() => cookingIndex), 1);
+    assert(await page.locator("[data-action]").first().isChecked());
+    assert.deepEqual(await page.evaluate(() => [cookDeadline, Journal.exportData()]), before);
+    console.log("Offline cooking restored with pending worker registration");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyBackup(browser, url) {
   const context = await makeContext(browser, 390);
   try {
@@ -2319,6 +2352,7 @@ async function verifyNavigation(browser, url) {
     await verifyRecipePhotos(browser, server.url);
     await verifyRecipeSearch(browser, server.url);
     await verifyCookingResume(browser, server.url);
+    await verifyOfflineCookingStartup(browser, server.url);
     await verifyBackup(browser, server.url);
     for (const [version, previous] of Object.entries(migrations)) {
       if (previous) await verifyUpdate(browser, server, version, previous);
